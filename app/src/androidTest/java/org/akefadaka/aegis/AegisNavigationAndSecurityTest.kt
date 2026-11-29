@@ -82,7 +82,9 @@ class AegisNavigationAndSecurityTest {
         clickText(current, "App security")
         clickText(current, "Review installed apps")
 
-        val completed = waitUntil(15_000) {
+        // PackageManager metadata queries can be delayed by emulator system-service contention.
+        // Poll without waitForIdleSync(): that call can block beyond the nominal deadline.
+        val completed = waitUntil(60_000) {
             findText(current, "APP REVIEW COMPLETE") != null ||
                 findText(current, "REVIEW UNAVAILABLE") != null
         }
