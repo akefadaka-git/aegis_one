@@ -1,0 +1,70 @@
+name: Windows DPAPI CurrentUser custody tests
+
+on:
+  push:
+    branches: ["docs/a1-baseline-a2-reconciliation"]
+    paths:
+      - "tests/windows/**"
+      - ".github/workflows/windows-dpapi-custody.yml"
+  pull_request:
+    branches: ["docs/a1-baseline-a2-reconciliation"]
+    paths:
+      - "tests/windows/**"
+      - ".github/workflows/windows-dpapi-custody.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aegis-windows-dpapi-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dpapi-currentuser:
+    name: Windows PowerShell 5.1 DPAPI
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out exact source
+        uses: actions/checkout@v5
+        with:
+          ref: \${{ github.sha }}
+          fetch-depth: 1
+
+      - name: Verify exact SHA and enforce CurrentUser-only source
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $actualSha = (git rev-parse HEAD).Trim()
+          if ($actualSha -ne $env:GITHUB_SHA) {
+            throw "Checked-out SHA does not match the triggering SHA."
+          }
+
+          $source = Get-Content -Raw -LiteralPath "tests/windows/Invoke-DpapiCurrentUser.Tests.ps1"
+          if ($source -notmatch 'DataProtectionScope\]::CurrentUser') {
+            throw "CurrentUser scope is not explicit in the harness."
+          }
+          if ($source -match 'LocalMachine') {
+            throw "Forbidden LocalMachine scope reference found."
+          }
+
+          $summary = @(
+            "## Windows DPAPI CurrentUser custody test"
+            ""
+            "Source SHA: $env:GITHUB_SHA"
+            "Runner: $env:RUNNER_OS"
+            "PowerShell: $($PSVersionTable.PSVersion)"
+            "Scope guard: PASS (CurrentUser only; no LocalMachine reference)"
+          ) -join [Environment]::NewLine
+          [System.IO.File]::AppendAllText(
+            $env:GITHUB_STEP_SUMMARY,
+            $summary + [Environment]::NewLine,
+            [System.Text.UTF8Encoding]::new($false)
+          )
+
+      - name: Run in-memory synthetic DPAPI tests
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          & ".\tests\windows\Invoke-DpapiCurrentUser.Tests.ps1" -Mode Self
