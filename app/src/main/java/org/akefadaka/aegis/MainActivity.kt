@@ -20,6 +20,8 @@ import android.provider.OpenableColumns
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ImageView
+import android.content.res.ColorStateList
 import android.widget.ScrollView
 import android.widget.TextView
 
@@ -43,7 +45,7 @@ class MainActivity : Activity() {
 
     private fun buildInterface() {
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(Color.rgb(242, 245, 249))
+            setBackgroundColor(Color.rgb(7, 15, 28))
             isFillViewport = true
         }
         content = LinearLayout(this).apply {
@@ -53,24 +55,33 @@ class MainActivity : Activity() {
         scroll.addView(content)
         setContentView(scroll)
 
-        content.addView(TextView(this).apply {
-            text = "AEGIS ONE"
-            textSize = 27f
-            setTextColor(Color.rgb(13, 35, 63))
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        content.addView(text("ANDROID SECURITY & DEVICE PROTECTION", 11f, Color.rgb(76, 96, 119), true).apply {
-            setPadding(0, dp(4), 0, dp(16))
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(18))
+        }
+        brand.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_aegis_mark)
+            contentDescription = "AEGIS ONE shield logo"
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }, LinearLayout.LayoutParams(dp(62), dp(62)))
+        val brandCopy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
+        brandCopy.addView(text("AEGIS ONE", 27f, Color.rgb(235, 245, 255), true))
+        brandCopy.addView(text("SMART DEVICE SECURITY", 11f, Color.rgb(83, 211, 232), true))
+        brand.addView(brandCopy)
+        content.addView(brand)
+        content.addView(text("Your device. Your control. Local-first protection.", 13f, Color.rgb(160, 178, 201), false).apply {
+            setPadding(0, 0, 0, dp(16))
         })
 
         val hero = card("SECURITY POSTURE", "Live checks from this device. Unknown means not verified.")
-        postureText = text("CHECKING DEVICE…", 21f, Color.rgb(13, 35, 63), true)
+        postureText = text("CHECKING DEVICE…", 21f, Color.rgb(235, 245, 255), true)
         hero.addView(postureText)
-        hero.addView(text("No fabricated safety score. A limited check cannot certify a device as malware-free.", 12f, Color.rgb(84, 101, 121), false))
+        hero.addView(text("No fabricated safety score. A limited check cannot certify a device as malware-free.", 12f, Color.rgb(165, 183, 204), false))
         addButton(hero, "Run system security check", ::runSystemCheck)
 
         val system = card("SYSTEM SECURITY", "Android settings and device signals")
-        systemResults = text("Collecting available signals…", 13f, Color.rgb(40, 55, 72), false)
+        systemResults = text("Collecting available signals…", 13f, Color.rgb(222, 232, 244), false)
         system.addView(systemResults)
         addButton(system, "Refresh system check", ::runSystemCheck)
 
@@ -103,7 +114,7 @@ class MainActivity : Activity() {
             12f, Color.rgb(84, 101, 121), false
         ))
 
-        content.addView(text("AEGIS ONE • Local protection foundation", 11f, Color.rgb(105, 119, 137), false).apply {
+        content.addView(text("AEGIS ONE • Local protection foundation", 11f, Color.rgb(145, 166, 190), false).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(18), 0, 0)
         })
@@ -114,13 +125,13 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(15), dp(16), dp(15))
             background = GradientDrawable().apply {
-                setColor(Color.WHITE)
+                setColor(Color.rgb(18, 31, 49))
                 cornerRadius = dp(16).toFloat()
-                setStroke(dp(1), Color.rgb(225, 231, 239))
+                setStroke(dp(1), Color.rgb(36, 57, 80))
             }
         }
-        outer.addView(text(title, 14f, Color.rgb(20, 49, 79), true))
-        outer.addView(text(subtitle, 11f, Color.rgb(105, 119, 137), false).apply {
+        outer.addView(text(title, 14f, Color.rgb(113, 205, 239), true))
+        outer.addView(text(subtitle, 11f, Color.rgb(145, 166, 190), false).apply {
             setPadding(0, dp(4), 0, dp(12))
         })
         content.addView(outer, LinearLayout.LayoutParams(
@@ -144,6 +155,8 @@ class MainActivity : Activity() {
             text = label
             isAllCaps = false
             textSize = 14f
+            setTextColor(Color.rgb(5, 23, 39))
+            backgroundTintList = ColorStateList.valueOf(Color.rgb(83, 211, 232))
             setOnClickListener { action() }
         }, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
