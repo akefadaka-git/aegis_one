@@ -313,3 +313,25 @@ The recovery code is a bearer secret. Anyone who obtains it and a valid recovery
 **Next gate:** owner acceptance of this design baseline, followed by dependency-provenance closure and platform-specific custody evidence planning. Any implementation must be separately authorized and must begin with a bounded A3 workstream, not by modifying the A3.08 scaffold opportunistically.
 
 **No implementation, dependency addition, key generation, device enrollment, production mutation, merge, release or deployment is authorized by this document.**
+
+
+## 12. Normative and platform references
+
+The following upstream specifications and platform documents inform the design. Availability of an API is not evidence that a particular device or build supports it.
+
+1. [RFC 4648 — Base-N Encodings](https://www.rfc-editor.org/rfc/rfc4648.html): Base32 alphabet and canonical padding rules.
+2. [RFC 7693 — The BLAKE2 Cryptographic Hash and MAC](https://www.rfc-editor.org/rfc/rfc7693.html): BLAKE2b construction.
+3. [RFC 9106 — Argon2](https://www.rfc-editor.org/rfc/rfc9106.html): password-KDF parameter guidance; cited to explain why Argon2id is not selected for a uniformly random 256-bit recovery code.
+4. [libsodium installation and integrity checking](https://doc.libsodium.org/installation): release provenance, stable-release model, Minisign verification key and archive verification procedure.
+5. [libsodium generic hashing](https://doc.libsodium.org/hashing/generic_hashing): keyed BLAKE2b API and PRF behavior.
+6. [libsodium key derivation](https://doc.libsodium.org/key_derivation): BLAKE2b-based domain-separated subkey derivation API.
+7. [libsodium XChaCha20-Poly1305](https://doc.libsodium.org/secret-key_cryptography/aead/chacha20-poly1305): AEAD API and 192-bit nonce construction.
+8. [libsodium secretstream](https://doc.libsodium.org/secret-key_cryptography/secretstream): authenticated streaming and rekey support.
+9. [Android Keystore system](https://developer.android.com/privacy-and-security/keystore): Android key storage and non-exportability model.
+10. [Android key and ID attestation](https://source.android.com/docs/security/features/keystore/attestation): attested security levels and hardware-enforced properties.
+11. [Apple — Protecting keys with the Secure Enclave](https://developer.apple.com/documentation/security/protecting-keys-with-the-secure-enclave): supported P-256 operations, hardware limits and inability to import arbitrary pre-existing keys.
+12. [Microsoft — CryptProtectData](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata): DPAPI user/machine binding and behavior.
+13. [Microsoft — CNG Key Storage Providers](https://learn.microsoft.com/en-us/windows/win32/seccertenroll/cng-key-storage-providers): Windows key storage provider model.
+14. [freedesktop.org — Secret Service API](https://specifications.freedesktop.org/secret-service/latest/): Linux desktop-session secret storage API; draft status and service-dependent behavior.
+15. [RFC 5869 — HMAC-based Extract-and-Expand Key Derivation Function (HKDF)](https://www.rfc-editor.org/rfc/rfc5869.html): referenced only for the optional native ECDH-derived wrapping-key step on Apple platforms.
+
