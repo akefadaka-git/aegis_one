@@ -99,13 +99,17 @@ class AegisNavigationAndSecurityTest {
     fun fileInspectionLaunchesAndroidDocumentPicker() {
         val current = launch()
         clickText(current, "Malware inspection")
-        val filter = IntentFilter(Intent.ACTION_OPEN_DOCUMENT)
+        val filter = IntentFilter(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            addDataType("*/*")
+        }
         val monitor = instrumentation.addMonitor(filter, null, true)
         try {
             clickText(current, "Choose file to inspect")
-            val launched = instrumentation.waitForMonitorWithTimeout(monitor, 5_000)
-            assertNotNull("File inspection did not launch ACTION_OPEN_DOCUMENT", launched)
-            assertTrue(launched!!.intent.type == "*/*")
+            assertTrue(
+                "File inspection did not issue a matching ACTION_OPEN_DOCUMENT intent",
+                monitor.hits > 0
+            )
         } finally {
             instrumentation.removeMonitor(monitor)
         }
