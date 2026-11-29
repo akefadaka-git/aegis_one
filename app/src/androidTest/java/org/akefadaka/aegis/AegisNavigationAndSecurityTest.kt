@@ -100,7 +100,7 @@ class AegisNavigationAndSecurityTest {
         val current = launch()
         clickText(current, "Malware inspection")
         val filter = IntentFilter(Intent.ACTION_OPEN_DOCUMENT)
-        val monitor = instrumentation.addMonitor(filter, null, false)
+        val monitor = instrumentation.addMonitor(filter, null, true)
         try {
             clickText(current, "Choose file to inspect")
             val launched = instrumentation.waitForMonitorWithTimeout(monitor, 5_000)
