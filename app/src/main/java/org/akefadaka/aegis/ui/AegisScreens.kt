@@ -80,7 +80,7 @@ object AegisScreens {
                             AegisDesign.dp(c, 12), AegisDesign.dp(c, 10))
                         background = AegisDesign.panel(c)
                     }
-                    tile.addView(AegisDesign.label(c, destination.title, 14f, AegisDesign.text, true))
+                    tile.addView(AegisDesign.label(c, destination.shortLabel.uppercase(), 10f, AegisDesign.primary, true))
                     tile.addView(AegisDesign.label(c, description, 11f, AegisDesign.secondaryText))
                     AegisComponents.addButton(tile, destination.title) { onNavigate(destination) }
                     overview.addView(tile, LinearLayout.LayoutParams(-1, -2).apply {
