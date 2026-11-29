@@ -146,7 +146,7 @@ object AegisScreens {
             AegisDestination.SYSTEM -> {
                 val card = AegisComponents.card(c, "ANDROID SECURITY SIGNALS",
                     "Read-only device posture and configuration checks.")
-                AegisComponents.addButton(card, "Refresh system assessment", onSystem)
+                AegisComponents.addButton(card, "Refresh system check", onSystem)
                 system = AegisDesign.label(c, "Collecting available signals…", 12f, AegisDesign.text)
                 card.addView(system)
                 AegisComponents.addButton(card, "Open Android security settings", onSettings)
