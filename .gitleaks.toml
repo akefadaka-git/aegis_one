@@ -10,3 +10,19 @@ id = "generic-api-key"
   regexes = ['''key/revocation refresh''']
   paths = ['''^docs/contracts/AEGIS-OFFLINE-PROTECTION-AND-AUDIT-CONTRACT\.md$''']
   commits = ["fe00cb773c63eb2c983a6e2e30bc620808eb8073"]
+
+  [[rules.allowlists]]
+  description = "Reviewed false positive: owner-accepted vault design summary prose; exact line and historical commit only."
+  condition = "AND"
+  regexTarget = "line"
+  regexes = ['''^This decision accepts the ADR v1\.1 design baseline, including its recovery-code format and entropy model, recovery-key derivation, DEK and wrapping-key hierarchy, XChaCha20-Poly1305-IETF record encryption, encrypted backup and restore semantics, and proposed platform-custody architecture\.$''']
+  paths = ['''^docs/architecture/AEGIS-VAULT-CRYPTO-OWNER-ACCEPTANCE-001\.md$''']
+  commits = ["958a2ae0a9a02dfe55a63a2aacaede86afafb863"]
+
+  [[rules.allowlists]]
+  description = "Reviewed false positive: published public Minisign verification key, not a private signing key; exact value, file and historical commit only."
+  condition = "AND"
+  regexTarget = "line"
+  regexes = ['''^\s*RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3\s*$''']
+  paths = ['''^docs/architecture/AEGIS-VAULT-CRYPTO-ADR-001\.md$''']
+  commits = ["b930c0d0939ee96e8fabc68364bc32cd9f41ed2e"]
