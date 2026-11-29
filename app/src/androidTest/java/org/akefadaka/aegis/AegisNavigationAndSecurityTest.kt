@@ -58,6 +58,8 @@ class AegisNavigationAndSecurityTest {
         clickText(current, "App security")
         assertTrue("App security screen did not open", findText(current, "INSTALLED APP REVIEW") != null)
 
+        instrumentation.runOnMainSync { current.onBackPressed() }
+        instrumentation.waitForIdleSync()
         clickText(current, "System security")
         assertTrue("System security screen did not open", findText(current, "ANDROID SECURITY SIGNALS") != null)
     }
