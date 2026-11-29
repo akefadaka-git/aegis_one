@@ -10,19 +10,3 @@ id = "generic-api-key"
   regexes = ['''key/revocation refresh''']
   paths = ['''^docs/contracts/AEGIS-OFFLINE-PROTECTION-AND-AUDIT-CONTRACT\.md$''']
   commits = ["fe00cb773c63eb2c983a6e2e30bc620808eb8073"]
-
-  [[rules.allowlists]]
-  description = "Reviewed false positive: owner-accepted vault design prose containing the named AEAD algorithm; exact historical file and commit only."
-  condition = "AND"
-  regexTarget = "line"
-  regexes = ['''XChaCha20-Poly1305-IETF''']
-  paths = ['''^docs/architecture/AEGIS-VAULT-CRYPTO-OWNER-ACCEPTANCE-001\.md$''']
-  commits = ["958a2ae0a9a02dfe55a63a2aacaede86afafb863"]
-
-  [[rules.allowlists]]
-  description = "Reviewed false positive: published public Minisign verification key, not a private signing key; exact value, file and historical commit only."
-  condition = "AND"
-  regexTarget = "line"
-  regexes = ['''RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3''']
-  paths = ['''^docs/architecture/AEGIS-VAULT-CRYPTO-ADR-001\.md$''']
-  commits = ["b930c0d0939ee96e8fabc68364bc32cd9f41ed2e"]
