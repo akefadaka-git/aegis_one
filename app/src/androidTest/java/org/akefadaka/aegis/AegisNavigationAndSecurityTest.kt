@@ -6,7 +6,6 @@ import android.content.IntentFilter
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -113,7 +112,7 @@ class AegisNavigationAndSecurityTest {
     @Test
     fun localFileInspectionChecksSyntheticEicarMarkerAndSha256() {
         val marker = (
-            "X5O!P%@AP[4\\\\PZX54(P^)7CC)7}" + 36.toChar() +
+            "X5O!P%@AP[4\\PZX54(P^)7CC)7}" + 36.toChar() +
                 "EICAR-STANDARD-ANTIVIRUS-TEST-FILE!" + 36.toChar() + "H+H*"
             ).toByteArray(Charsets.US_ASCII)
         val result = LocalFileScanEngine.scan("synthetic-test.txt", ByteArrayInputStream(marker))
