@@ -1,5 +1,9 @@
 package org.akefadaka.aegis
 
+import org.akefadaka.aegis.ui.AegisAppShell
+import org.akefadaka.aegis.ui.AegisDestination
+import org.akefadaka.aegis.ui.AegisScreens
+
 import android.app.Activity
 import android.app.admin.DevicePolicyManager
 import android.app.KeyguardManager
@@ -41,6 +45,10 @@ class MainActivity : Activity() {
     private lateinit var appProgress: ProgressBar
     private lateinit var appStatus: TextView
     private var alarm: ToneGenerator? = null
+    private lateinit var appShell: AegisAppShell
+    private val screenViews = mutableMapOf<AegisDestination, android.view.View>()
+    private val navigationBackStack = mutableListOf<AegisDestination>()
+    private var currentDestination: AegisDestination? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,123 +57,67 @@ class MainActivity : Activity() {
     }
 
     private fun buildInterface() {
-        val scroll = ScrollView(this).apply {
-            setBackgroundColor(Color.rgb(7, 15, 28))
-            isFillViewport = true
-        }
-        content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(22), dp(18), dp(32))
-        }
-        scroll.addView(content)
-        setContentView(scroll)
+        appShell = AegisAppShell(this) { destination -> navigateTo(destination) }
+        setContentView(appShell)
 
-        val brand = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dp(18))
-        }
-        brand.addView(ImageView(this).apply {
-            setImageResource(R.drawable.ic_aegis_mark)
-            contentDescription = "AEGIS ONE shield logo"
-            scaleType = ImageView.ScaleType.FIT_CENTER
-        }, LinearLayout.LayoutParams(dp(62), dp(62)))
-        val brandCopy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
-        brandCopy.addView(text("AEGIS ONE", 27f, Color.rgb(235, 245, 255), true))
-        brandCopy.addView(text("SMART DEVICE SECURITY", 11f, Color.rgb(83, 211, 232), true))
-        brand.addView(brandCopy)
-        content.addView(brand)
-        val welcome = card("WELCOME TO YOUR SECURITY CENTER", "A calmer, clearer view of your device protection.")
-        welcome.addView(text("Your device. Your control.", 22f, Color.rgb(245, 249, 255), true))
-        welcome.addView(text("Good to have you here. Start with a system check, inspect a file, or review app permissions. Your inspection data stays on this device.", 13f, Color.rgb(178, 196, 216), false))
-        welcome.addView(text("LOCAL-FIRST  •  PRIVATE BY DESIGN  •  USER CONTROLLED", 10f, Color.rgb(83, 211, 232), true).apply { setPadding(0, dp(9), 0, 0) })
+        // Cache independent screen roots so feature state and in-progress output survive navigation.
+        AegisDestination.values().forEach { destination ->
+            val screen = AegisScreens.create(
+                this, destination,
+                ::runSystemCheck, ::chooseFile, ::reviewApps,
+                ::startAlarm, ::stopAlarm, ::openSecuritySettings
+            ) { next -> navigateTo(next) }
 
-        val hero = card("SECURITY POSTURE", "Live checks from this device. Unknown means not verified.")
-        postureText = text("CHECKING DEVICE…", 21f, Color.rgb(235, 245, 255), true)
-        hero.addView(postureText)
-        hero.addView(text("No fabricated safety score. A limited check cannot certify a device as malware-free.", 12f, Color.rgb(165, 183, 204), false))
-        addButton(hero, "Run system security check", ::runSystemCheck)
-
-        val system = card("SYSTEM SECURITY", "Android settings and device signals")
-        systemResults = text("Collecting available signals…", 13f, Color.rgb(222, 232, 244), false)
-        system.addView(systemResults)
-        addButton(system, "Refresh system check", ::runSystemCheck)
-
-        val scan = card("FILE VIRUS INSPECTION", "Choose a file. Inspection stays on this device.")
-        scan.addView(text("Checks SHA-256, the harmless EICAR test marker, selected file signatures and executable/script file types. This is not a complete antivirus engine.", 12f, Color.rgb(165, 183, 204), false))
-        addButton(scan, "Choose file to inspect", ::chooseFile)
-        scanProgress = ProgressBar(this).apply { isIndeterminate = true; visibility = android.view.View.GONE }
-        scanStatus = text("Ready when you are — choose a file to begin.", 12f, Color.rgb(145, 190, 210), true)
-        scan.addView(scanProgress)
-        scan.addView(scanStatus)
-        fileResults = text("No file inspected yet.", 13f, Color.rgb(222, 232, 244), false)
-        scan.addView(fileResults)
-
-        val apps = card("APP & MALICIOUS-ACTIVITY INDICATORS", "Review launcher-visible apps for sensitive declared capabilities")
-        apps.addView(text("Permission declarations and special service declarations are review indicators only. They do not prove an app is malicious or that a permission is currently granted.", 12f, Color.rgb(165, 183, 204), false))
-        addButton(apps, "Review installed apps", ::reviewApps)
-        appProgress = ProgressBar(this).apply { isIndeterminate = true; visibility = android.view.View.GONE }
-        appStatus = text("App review is ready.", 12f, Color.rgb(145, 190, 210), true)
-        apps.addView(appProgress)
-        apps.addView(appStatus)
-        appResults = text("App review has not been run.", 13f, Color.rgb(222, 232, 244), false)
-        apps.addView(appResults)
-
-        val theft = card("ANTI-THEFT & EMERGENCY ALARM", "User-controlled assistance; no hidden tracking")
-        theft.addView(text("The alarm works only while this app is open. Use Android's own security settings to configure supported device-finding and lock-screen features.", 12f, Color.rgb(165, 183, 204), false))
-        addButton(theft, "Sound device-finding alarm (10 seconds)", ::startAlarm)
-        addButton(theft, "Stop alarm", ::stopAlarm)
-        addButton(theft, "Open Android security settings", ::openSecuritySettings)
-
-        val limits = card("PROTECTION LIMITS", "What this build can and cannot see")
-        limits.addView(text(
-            "• No root or OEM access.\n" +
-                "• Cannot inspect another app's private data.\n" +
-                "• Cannot observe every running process or network flow.\n" +
-                "• No background location, remote lock/wipe, or silent monitoring.\n" +
-                "• No cloud upload or file retention.\n" +
-                "• 'No local rule matched' is not a clean bill of health.",
-            12f, Color.rgb(165, 183, 204), false
-        ))
-
-        val quickNavRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        fun addQuickNav(label: String, target: LinearLayout) {
-            quickNavRow.addView(TextView(this).apply {
-                text = label
-                textSize = 11f
-                gravity = Gravity.CENTER
-                setTextColor(Color.rgb(176, 229, 240))
-                setPadding(dp(9), dp(11), dp(9), dp(11))
-                background = GradientDrawable().apply {
-                    setColor(Color.rgb(22, 48, 67))
-                    cornerRadius = dp(12).toFloat()
-                    setStroke(dp(1), Color.rgb(48, 104, 126))
+            when (destination) {
+                AegisDestination.DASHBOARD -> postureText = screen.posture!!
+                AegisDestination.SYSTEM -> systemResults = screen.systemResults!!
+                AegisDestination.FILE_SCAN -> {
+                    fileResults = screen.fileResults!!
+                    scanProgress = screen.scanProgress!!
+                    scanStatus = screen.scanStatus!!
                 }
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { scroll.post { scroll.smoothScrollTo(0, target.top) } }
-            }, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
-                marginEnd = dp(5)
-            })
-        }
-        addQuickNav("HOME", hero)
-        addQuickNav("SCAN", scan)
-        addQuickNav("APPS", apps)
-        addQuickNav("ALARM", theft)
-        addQuickNav("INFO", limits)
-        val quickNav = android.widget.HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(quickNavRow)
-        }
-        content.addView(quickNav, 2)
+                AegisDestination.APP_SECURITY -> {
+                    appResults = screen.appResults!!
+                    appProgress = screen.appProgress!!
+                    appStatus = screen.appStatus!!
+                }
+                else -> Unit
+            }
 
-        content.addView(text("AEGIS ONE • Local protection foundation", 11f, Color.rgb(145, 166, 190), false).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(18), 0, 0)
-        })
+            screenViews[destination] = android.widget.ScrollView(this).apply {
+                isFillViewport = true
+                addView(screen.view)
+            }
+        }
+        navigateTo(AegisDestination.DASHBOARD)
+    }
+
+    private fun navigateTo(destination: AegisDestination) {
+        val previous = currentDestination
+        if (previous != null && previous != destination) navigationBackStack.add(previous)
+        showDestination(destination)
+    }
+
+    private fun showDestination(destination: AegisDestination) {
+        val view = screenViews[destination] ?: return
+        appShell.destinationContainer.removeAllViews()
+        appShell.destinationContainer.addView(view, android.widget.FrameLayout.LayoutParams(
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        currentDestination = destination
+        view.requestFocus()
+    }
+
+    @Deprecated("Use the system back dispatcher.")
+    override fun onBackPressed() {
+        if (navigationBackStack.isNotEmpty()) {
+            showDestination(navigationBackStack.removeAt(navigationBackStack.lastIndex))
+        } else if (currentDestination != AegisDestination.DASHBOARD) {
+            showDestination(AegisDestination.DASHBOARD)
+        } else {
+            super.onBackPressed()
+        }
     }
 
     private fun card(title: String, subtitle: String): LinearLayout {
