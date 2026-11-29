@@ -1,13 +1,13 @@
 # AEGIS ONE — Vault Cryptographic Design and Platform-Custody Decision Record
 
 **ID:** AEGIS-VAULT-CRYPTO-ADR-001  
-**Version:** 1.0  
+**Version:** 1.1  
 **Date:** 2026-11-29  
-**Status:** DESIGN BASELINE PROPOSED; IMPLEMENTATION AND DEVICE-CUSTODY VERIFICATION NOT AUTHORIZED  
+**Status:** PROPOSED FOR OWNER ACCEPTANCE; DEPENDENCY PROVENANCE AND PLATFORM CUSTODY EVIDENCE-CONDITIONAL; IMPLEMENTATION NOT AUTHORIZED  
 **Repository:** `akefadaka-git/aegis_one`  
 **Branch:** `docs/a1-baseline-a2-reconciliation`  
 **Scope:** Personal vault cryptographic architecture, recovery, encrypted backup, and platform key custody  
-**Supersedes:** Informal A3.08 follow-up design notes only; does not alter the accepted A3.08 scaffold.
+**Supersedes:** Informal A3.08 follow-up design notes only; does not alter the accepted A3.08 scaffold. Evidence disposition: [AEGIS-VAULT-CRYPTO-EVIDENCE-001](AEGIS-VAULT-CRYPTO-EVIDENCE-001.md).
 
 ## 1. Decision summary
 
@@ -88,7 +88,7 @@ This is a keyed PRF-style derivation for domain-separated key derivation from a 
   `RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3`
 - Official installation guidance distinguishes immutable point releases from stable archives. Stable archives include compatible bug/security fixes and are updated; therefore the exact archive bytes must be frozen by SHA-256 in the dependency evidence ledger at adoption time. Never depend on a moving `LATEST` URL in a reproducible build.
 
-**Provenance status:** upstream identity, candidate version, license, distribution source and signature-verification mechanism are identified. The exact archive SHA-256, successful Minisign verification output, compiler/build recipe, per-target binary hashes, SBOM component identity and vulnerability review have **not** been captured in this design-only step. Those are mandatory before adding or shipping the dependency. Do not report the library as already integrated or verified.
+**Provenance status:** upstream identity, candidate version, license, distribution source and signature-verification mechanism are identified. The official release index lists the 1.0.22-stable source archive and matching Minisign file, but the exact archive SHA-256 and successful local signature-verification output have **not** been captured. Compiler/build recipes, per-target binary hashes, SBOM and vulnerability review are also outstanding. See [AEGIS-VAULT-CRYPTO-EVIDENCE-001](AEGIS-VAULT-CRYPTO-EVIDENCE-001.md) for the artifact-by-artifact ledger and exact closure criteria. The library is a candidate only; do not report it as integrated or verified.
 
 **Integration boundary:** use the upstream C API through minimal, reviewed platform FFI shims. Do not introduce an unverified third-party Kotlin wrapper as a cryptographic authority. Build or obtain separately verifiable native artifacts for Android ABIs, iOS device/simulator architectures, Windows, macOS and supported Linux architectures. Each binary must be traceable to the pinned signed source archive and build toolchain. No custom crypto implementation is permitted in the shim.
 
@@ -310,7 +310,7 @@ The recovery code is a bearer secret. Anyone who obtains it and a valid recovery
 | Real vault operations | NOT AUTHORIZED |
 | Production keys, real user data, deployment | NOT AUTHORIZED |
 
-**Next gate:** owner acceptance of this design baseline, followed by dependency-provenance closure and platform-specific custody evidence planning. Any implementation must be separately authorized and must begin with a bounded A3 workstream, not by modifying the A3.08 scaffold opportunistically.
+**Next gate:** present this proposed architecture to the owner for acceptance with explicit acknowledgement that dependency provenance and platform custody remain evidence blockers. The companion evidence record closes the assessment/disposition, not the underlying verification. Before any real vault implementation, verify the exact signed source artifact and all target builds, and collect platform-specific physical-device/runtime custody evidence (or explicitly remove unsupported platforms from v1 scope). Any implementation requires separate authorization and a bounded A3 workstream; do not modify the A3.08 scaffold opportunistically.
 
 **No implementation, dependency addition, key generation, device enrollment, production mutation, merge, release or deployment is authorized by this document.**
 
