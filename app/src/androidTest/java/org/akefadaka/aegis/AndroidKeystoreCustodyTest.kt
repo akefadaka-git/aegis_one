@@ -7,6 +7,7 @@ import android.security.keystore.KeyProperties
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.fail
@@ -38,7 +39,7 @@ class AndroidKeystoreCustodyTest {
             val encrypted = encrypt(key, plaintext)
             assertArrayEquals(plaintext, decrypt(key, encrypted))
             assertNotNull("GCM nonce must be present", encrypted.iv)
-            assert(encrypted.iv.size == GCM_NONCE_BYTES) { "Unexpected GCM nonce length" }
+            assertEquals("Unexpected GCM nonce length", GCM_NONCE_BYTES, encrypted.iv.size)
             Log.i(TAG, "PASS: non-exportable Keystore AES key; synthetic AES-GCM round trip")
             Log.i(TAG, "Key security level: ${securityLevel(key)}")
         }
