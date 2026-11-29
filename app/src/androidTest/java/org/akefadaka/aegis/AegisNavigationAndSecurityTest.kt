@@ -80,15 +80,27 @@ class AegisNavigationAndSecurityTest {
     fun installedAppReviewCompletesAndLabelsItsEvidenceCorrectly() {
         val current = launch()
         clickText(current, "App security")
-        clickText(current, "Review installed apps")
+        val reviewButton = findText(current, "Review installed apps")
+            ?: throw AssertionError("Review installed apps button was not present")
+        val startedAt = SystemClock.elapsedRealtime()
+        instrumentation.runOnMainSync { reviewButton.performClick() }
 
-        // PackageManager metadata queries can be delayed by emulator system-service contention.
-        // Poll without waitForIdleSync(): that call can block beyond the nominal deadline.
-        val completed = waitUntil(60_000) {
-            findText(current, "APP REVIEW COMPLETE") != null ||
-                findText(current, "REVIEW UNAVAILABLE") != null
+        // Poll the UI on its main thread without waitForIdleSync(). Every main-thread
+        // scheduling delay is included in this elapsed-time measurement.
+        var completed = false
+        while (!completed && SystemClock.elapsedRealtime() - startedAt < 60_000) {
+            instrumentation.runOnMainSync {
+                completed = findText(current, "APP REVIEW COMPLETE") != null ||
+                    findText(current, "REVIEW UNAVAILABLE") != null
+            }
+            if (!completed) SystemClock.sleep(100)
         }
-        assertTrue("App review did not reach a terminal UI state", completed)
+        val elapsedMs = SystemClock.elapsedRealtime() - startedAt
+        android.util.Log.i("AegisAppReviewTest", "terminalState=$completed elapsedMs=$elapsedMs")
+        assertTrue(
+            "App review did not reach a terminal UI state within 60000ms (elapsed=${elapsedMs}ms)",
+            completed && elapsedMs <= 60_000
+        )
 
         val report = findText(current, "Launcher-visible apps reviewed")
         if (findText(current, "APP REVIEW COMPLETE") != null) {
