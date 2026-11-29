@@ -338,12 +338,19 @@ class MainActivity : Activity() {
                 }
                 val packages = resolved.mapNotNull { it.activityInfo?.packageName }
                     .distinct().filter { it != packageName }.sorted()
+                val flags = PackageManager.GET_PERMISSIONS or PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS
+                val installed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    packageManager.getInstalledPackages(PackageManager.PackageInfoFlags.of(flags.toLong()))
+                } else {
+                    @Suppress("DEPRECATION")
+                    packageManager.getInstalledPackages(flags)
+                }
+                val launcherPackages = packages.toSet()
+                val reviewedPackages = installed.filter { it.packageName in launcherPackages }
                 val findings = mutableListOf<String>()
-                var reviewed = 0
+                val reviewed = reviewedPackages.size
 
-                for (pkg in packages) {
-                    val info = getPackageInfoForReview(pkg) ?: continue
-                    reviewed++
+                for (info in reviewedPackages) {
                     val requested = info.requestedPermissions?.toSet().orEmpty()
                     val indicators = mutableListOf<String>()
                     if ("android.permission.REQUEST_INSTALL_PACKAGES" in requested) indicators += "package-install request"
@@ -380,16 +387,6 @@ class MainActivity : Activity() {
             }
         }.start()
     }
-
-    private fun getPackageInfoForReview(packageName: String): PackageInfo? = runCatching {
-        val flags = PackageManager.GET_PERMISSIONS or PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
-        } else {
-            @Suppress("DEPRECATION")
-            packageManager.getPackageInfo(packageName, flags)
-        }
-    }.getOrNull()
 
     private fun startAlarm() {
         stopAlarm()
