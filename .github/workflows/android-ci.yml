@@ -6,6 +6,7 @@ on:
       - ".github/workflows/**"
       - ".github/scripts/**"
       - ".gitleaks.toml"
+      - ".gitleaksignore"
       - "*.gradle.kts"
       - "gradle/**"
       - "gradlew*"
