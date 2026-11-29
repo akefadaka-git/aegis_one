@@ -1,0 +1,170 @@
+package org.akefadaka.aegis
+
+import android.app.Activity
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.TextView
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.After
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.ByteArrayInputStream
+
+/**
+ * End-to-end smoke/regression coverage for the current native-Views UI.
+ * Uses only synthetic bytes and observable app UI; no device settings are changed.
+ */
+@RunWith(AndroidJUnit4::class)
+class AegisNavigationAndSecurityTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private var activity: MainActivity? = null
+
+    private fun launch(): MainActivity {
+        val intent = Intent(instrumentation.targetContext, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val launched = instrumentation.startActivitySync(intent) as MainActivity
+        activity = launched
+        instrumentation.waitForIdleSync()
+        return launched
+    }
+
+    @After
+    fun closeActivity() {
+        activity?.let { current ->
+            instrumentation.runOnMainSync { current.finish() }
+            instrumentation.waitForIdleSync()
+        }
+        activity = null
+    }
+
+    @Test
+    fun dashboardNavigatesToIndependentSecurityScreensAndBack() {
+        val current = launch()
+        assertTrue("Dashboard title missing", findText(current, "Security dashboard") != null)
+
+        clickText(current, "Malware inspection")
+        assertTrue("File inspection screen did not open", findText(current, "LOCAL FILE INSPECTION") != null)
+
+        instrumentation.runOnMainSync { current.onBackPressed() }
+        instrumentation.waitForIdleSync()
+        assertTrue("Back navigation did not restore dashboard", findText(current, "Security dashboard") != null)
+
+        clickText(current, "App security")
+        assertTrue("App security screen did not open", findText(current, "INSTALLED APP REVIEW") != null)
+
+        clickText(current, "System security")
+        assertTrue("System security screen did not open", findText(current, "ANDROID SECURITY SIGNALS") != null)
+    }
+
+    @Test
+    fun systemSecurityCheckProducesObservableDeviceSignals() {
+        val current = launch()
+        clickText(current, "System security")
+        clickText(current, "Refresh system check")
+        instrumentation.waitForIdleSync()
+
+        val report = findText(current, "Android API")
+        assertNotNull("System check did not render Android API/security patch information", report)
+        assertTrue(report!!.text.toString().contains("security patch"))
+    }
+
+    @Test
+    fun installedAppReviewCompletesAndLabelsItsEvidenceCorrectly() {
+        val current = launch()
+        clickText(current, "App security")
+        clickText(current, "Review installed apps")
+
+        val completed = waitUntil(15_000) {
+            findText(current, "APP REVIEW COMPLETE") != null ||
+                findText(current, "REVIEW UNAVAILABLE") != null
+        }
+        assertTrue("App review did not reach a terminal UI state", completed)
+
+        val report = findText(current, "Launcher-visible apps reviewed")
+        if (findText(current, "APP REVIEW COMPLETE") != null) {
+            assertNotNull("Completed review did not show reviewed-package count", report)
+            assertTrue(report!!.text.toString().contains("not malware detections"))
+        }
+    }
+
+    @Test
+    fun fileInspectionLaunchesAndroidDocumentPicker() {
+        val current = launch()
+        clickText(current, "Malware inspection")
+        val filter = IntentFilter(Intent.ACTION_OPEN_DOCUMENT)
+        val monitor = instrumentation.addMonitor(filter, null, false)
+        try {
+            clickText(current, "Choose file to inspect")
+            val launched = instrumentation.waitForMonitorWithTimeout(monitor, 5_000)
+            assertNotNull("File inspection did not launch ACTION_OPEN_DOCUMENT", launched)
+            assertTrue(launched!!.intent.type == "*/*")
+        } finally {
+            instrumentation.removeMonitor(monitor)
+        }
+    }
+
+    @Test
+    fun localFileInspectionChecksSyntheticEicarMarkerAndSha256() {
+        val marker = (
+            "X5O!P%@AP[4\\\\PZX54(P^)7CC)7}" + 36.toChar() +
+                "EICAR-STANDARD-ANTIVIRUS-TEST-FILE!" + 36.toChar() + "H+H*"
+            ).toByteArray(Charsets.US_ASCII)
+        val result = LocalFileScanEngine.scan("synthetic-test.txt", ByteArrayInputStream(marker))
+        assertTrue("Harmless EICAR test marker was not identified", result.eicarTestMarkerFound)
+        assertTrue("SHA-256 was not calculated", result.sha256.matches(Regex("[0-9a-f]{64}")))
+        assertTrue("Test marker finding was not explained", result.findings.any { it.contains("harmless test pattern") })
+    }
+
+    @Test
+    fun alarmStartAndStopActionsRemainCallableWithoutCrashingActivity() {
+        val current = launch()
+        clickText(current, "Anti-theft")
+        clickText(current, "Sound alarm for 10 seconds")
+        instrumentation.waitForIdleSync()
+        assertTrue("Activity unexpectedly closed after alarm start", !current.isFinishing)
+
+        clickText(current, "Stop alarm")
+        instrumentation.waitForIdleSync()
+        assertTrue("Activity unexpectedly closed after alarm stop", !current.isFinishing)
+    }
+
+    private fun clickText(root: Activity, exactText: String) {
+        val target = findView(root.window.decorView) {
+            it is TextView && it.text?.toString() == exactText
+        } ?: throw AssertionError("Could not find clickable UI text: $exactText")
+        instrumentation.runOnMainSync { target.performClick() }
+        instrumentation.waitForIdleSync()
+    }
+
+    private fun findText(root: Activity, exactOrPrefix: String): TextView? =
+        findView(root.window.decorView) {
+            it is TextView && it.text?.toString()?.contains(exactOrPrefix) == true
+        } as? TextView
+
+    private fun findView(root: View, predicate: (View) -> Boolean): View? {
+        if (predicate(root)) return root
+        if (root is ViewGroup) {
+            for (index in 0 until root.childCount) {
+                findView(root.getChildAt(index), predicate)?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun waitUntil(timeoutMs: Long, condition: () -> Boolean): Boolean {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
+        while (SystemClock.uptimeMillis() < deadline) {
+            instrumentation.waitForIdleSync()
+            if (condition()) return true
+            SystemClock.sleep(100)
+        }
+        return condition()
+    }
+}
