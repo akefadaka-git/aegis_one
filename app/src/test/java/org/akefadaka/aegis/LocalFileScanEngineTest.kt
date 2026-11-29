@@ -47,6 +47,13 @@ class LocalFileScanEngineTest {
                 remaining--
                 return 0
             }
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                if (remaining <= 0) return -1
+                val count = minOf(length.toLong(), remaining).toInt()
+                java.util.Arrays.fill(buffer, offset, offset + count, 0.toByte())
+                remaining -= count
+                return count
+            }
         }
         LocalFileScanEngine.scan("large.bin", oversized)
     }
