@@ -189,3 +189,22 @@ The roadmap now contains 26 workstreams (A3.00–A3.25). A3.00–A3.07 are compl
 **Repository controls:** Continue on `docs/a1-baseline-a2-reconciliation`; do not create a branch. Keep `main` at `570b6fe5abfcf0d7b369af63e211ab937bfe4024`. No production mutation or device interaction.
 
 **Immediate next gate:** A3.08 vault scaffolding remains conditional and requires its own bounded scope and security gate.
+
+
+---
+
+## 12. Owner-authorized A3.26 — local Android protection MVP (2026-11-29)
+
+This is an additive, separately scoped workstream. It does not renumber, waive, or automatically authorize A3.08–A3.25.
+
+**Owner instruction:** Build AEGIS ONE as a usable Android security application combining local file/virus inspection, system security assessment, malicious-activity indicators, anti-theft assistance, alarm and privacy/app review. The Owner's explicit instruction authorizes this bounded MVP on the existing branch.
+
+**Implementation boundary:** Native Android consumer-mode MVP only. It may inspect signals and files that Android exposes through ordinary application APIs and user-selected Storage Access Framework grants. It must not request all-packages, location, SMS, contacts, microphone recording, camera, accessibility, VPN, device-admin, or other elevated permissions in this tranche. It must not use root, OEM/Knox APIs, Device Owner powers, background tracking, hidden audio, remote lock/wipe, or live remote commands.
+
+**A3.26 deliverables:** dashboard; read-only lock/ADB/developer-options/security-patch/encryption checks; selected-file bounded offline inspection; launcher-visible app permission/service exposure review; foreground user-triggered alarm; Android security-settings handoff. File inspection uses SHA-256, EICAR test-marker recognition and basic file-signature checks only. It is not a complete antivirus engine and may never report “virus-free” or “clean” from absence of a local match.
+
+**Deferred separate gates:** maintained malware signatures and authenticated updates; broader package inventory; behavior/network monitoring; VPN; remote anti-theft and emergency contacts; Device Owner/family/enterprise capabilities. Each requires its own design, permissions/consent, threat model, test evidence and explicit approval.
+
+**Controls:** Existing branch `docs/a1-baseline-a2-reconciliation`; `main` unchanged. No device settings, enrollment, installation, production keys/services, merge, release, deployment, A4 or A5 are authorized by A3.26. Physical-device validation remains a separate gate.
+
+**Acceptance:** exact-SHA Android CI build, lint, unit tests, APK assembly and SBOM validation. Report each unavailable Android signal as UNKNOWN/UNAVAILABLE; never infer safety from missing visibility.
