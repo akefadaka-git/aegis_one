@@ -175,7 +175,7 @@ class MainActivity : Activity() {
 
         val adb = runCatching {
             Settings.Global.getInt(contentResolver, Settings.Global.ADB_ENABLED, 0) == 1
-        }.getOrDefault(false)
+        }.getOrNull()
         when (adb) {
             true -> {
                 warnings++
@@ -190,7 +190,7 @@ class MainActivity : Activity() {
 
         val developer = runCatching {
             Settings.Global.getInt(contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
-        }.getOrDefault(false)
+        }.getOrNull()
         when (developer) {
             true -> {
                 warnings++
@@ -238,7 +238,7 @@ class MainActivity : Activity() {
         postureText.text = posture
         postureText.setTextColor(
             if (critical > 0) Color.rgb(177, 45, 45)
-            else if (warnings > 0) Color.rgb(166, 105, 19)
+            else if (warnings > 0 || unknown > 0) Color.rgb(166, 105, 19)
             else Color.rgb(24, 112, 77)
         )
         lines += "Checked at: " + java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
