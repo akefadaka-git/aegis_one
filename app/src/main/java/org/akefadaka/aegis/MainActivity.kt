@@ -128,6 +128,40 @@ class MainActivity : Activity() {
             12f, Color.rgb(165, 183, 204), false
         ))
 
+        val quickNavRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        fun addQuickNav(label: String, target: LinearLayout) {
+            quickNavRow.addView(TextView(this).apply {
+                text = label
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(176, 229, 240))
+                setPadding(dp(9), dp(11), dp(9), dp(11))
+                background = GradientDrawable().apply {
+                    setColor(Color.rgb(22, 48, 67))
+                    cornerRadius = dp(12).toFloat()
+                    setStroke(dp(1), Color.rgb(48, 104, 126))
+                }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { scroll.post { scroll.smoothScrollTo(0, target.top) } }
+            }, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                marginEnd = dp(5)
+            })
+        }
+        addQuickNav("HOME", hero)
+        addQuickNav("SCAN", scan)
+        addQuickNav("APPS", apps)
+        addQuickNav("ALARM", theft)
+        addQuickNav("INFO", limits)
+        val quickNav = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(quickNavRow)
+        }
+        content.addView(quickNav, 2)
+
         content.addView(text("AEGIS ONE • Local protection foundation", 11f, Color.rgb(145, 166, 190), false).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(18), 0, 0)
