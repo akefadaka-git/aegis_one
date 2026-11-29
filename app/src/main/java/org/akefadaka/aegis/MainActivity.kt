@@ -155,13 +155,20 @@ class MainActivity : Activity() {
         val lines = mutableListOf<String>()
         var critical = 0
         var warnings = 0
+        var unknown = 0
 
         val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
-        val secureLock = runCatching { keyguard.isDeviceSecure }.getOrDefault(false)
-        if (secureLock) lines += "PASS • Secure screen lock is configured."
-        else {
-            critical++
-            lines += "ACTION REQUIRED • No secure screen lock was detected."
+        val secureLock = runCatching { keyguard.isDeviceSecure }.getOrNull()
+        when (secureLock) {
+            true -> lines += "PASS • Secure screen lock is configured."
+            false -> {
+                critical++
+                lines += "ACTION REQUIRED • No secure screen lock was detected."
+            }
+            null -> {
+                unknown++
+                lines += "UNKNOWN • Secure screen-lock state could not be read."
+            }
         }
 
         lines += "INFO • Android API ${Build.VERSION.SDK_INT}; security patch: ${Build.VERSION.SECURITY_PATCH.ifBlank { "UNKNOWN" }}."
@@ -169,37 +176,63 @@ class MainActivity : Activity() {
         val adb = runCatching {
             Settings.Global.getInt(contentResolver, Settings.Global.ADB_ENABLED, 0) == 1
         }.getOrDefault(false)
-        if (adb) {
-            warnings++
-            lines += "REVIEW • USB debugging (ADB) is enabled."
-        } else lines += "PASS • USB debugging (ADB) is not enabled."
+        when (adb) {
+            true -> {
+                warnings++
+                lines += "REVIEW • USB debugging (ADB) is enabled."
+            }
+            false -> lines += "PASS • USB debugging (ADB) is not enabled."
+            null -> {
+                unknown++
+                lines += "UNKNOWN • USB debugging state could not be read."
+            }
+        }
 
         val developer = runCatching {
             Settings.Global.getInt(contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
         }.getOrDefault(false)
-        if (developer) {
-            warnings++
-            lines += "REVIEW • Developer options are enabled."
-        } else lines += "PASS • Developer options are not enabled."
+        when (developer) {
+            true -> {
+                warnings++
+                lines += "REVIEW • Developer options are enabled."
+            }
+            false -> lines += "PASS • Developer options are not enabled."
+            null -> {
+                unknown++
+                lines += "UNKNOWN • Developer-options state could not be read."
+            }
+        }
 
         val encryption = runCatching {
             val manager = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
             manager.storageEncryptionStatus
         }.getOrNull()
         when (encryption) {
-            DevicePolicyManager.ENCRYPTION_STATUS_ACTIVE -> lines += "PASS • Android reports storage encryption active."
+            DevicePolicyManager.ENCRYPTION_STATUS_ACTIVE,
+            DevicePolicyManager.ENCRYPTION_STATUS_ACTIVE_PER_USER ->
+                lines += "PASS • Android reports storage encryption active."
             DevicePolicyManager.ENCRYPTION_STATUS_INACTIVE -> {
                 critical++
                 lines += "ACTION REQUIRED • Android reports storage encryption inactive."
             }
-            DevicePolicyManager.ENCRYPTION_STATUS_UNSUPPORTED -> lines += "UNAVAILABLE • Android reports storage encryption status unsupported."
-            DevicePolicyManager.ENCRYPTION_STATUS_ACTIVATING -> lines += "PENDING • Android reports storage encryption is activating."
-            else -> lines += "UNKNOWN • Storage-encryption status could not be verified."
+            DevicePolicyManager.ENCRYPTION_STATUS_UNSUPPORTED -> {
+                unknown++
+                lines += "UNAVAILABLE • Android does not expose a supported storage-encryption status."
+            }
+            DevicePolicyManager.ENCRYPTION_STATUS_ACTIVATING -> {
+                unknown++
+                lines += "PENDING • Android reports storage encryption is activating."
+            }
+            else -> {
+                unknown++
+                lines += "UNKNOWN • Storage-encryption status could not be verified."
+            }
         }
 
         val posture = when {
             critical > 0 -> "ACTION REQUIRED"
             warnings > 0 -> "REVIEW RECOMMENDED"
+            unknown > 0 -> "PARTIAL CHECK — SIGNALS UNKNOWN"
             else -> "NO CRITICAL SIGNALS FOUND"
         }
         postureText.text = posture
@@ -208,6 +241,7 @@ class MainActivity : Activity() {
             else if (warnings > 0) Color.rgb(166, 105, 19)
             else Color.rgb(24, 112, 77)
         )
+        lines += "Checked at: " + java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
         systemResults.text = lines.joinToString("\n")
     }
 
