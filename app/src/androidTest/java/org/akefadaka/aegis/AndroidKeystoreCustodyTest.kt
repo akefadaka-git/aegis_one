@@ -13,7 +13,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.util.UUID
 import javax.crypto.AEADBadTagException
@@ -36,29 +35,41 @@ class AndroidKeystoreCustodyTest {
         withEphemeralKey { key ->
             assertNull("Android Keystore AES key must not be exportable", key.encoded)
             val plaintext = syntheticFixture()
-            val encrypted = encrypt(key, plaintext)
-            assertArrayEquals(plaintext, decrypt(key, encrypted))
-            assertNotNull("GCM nonce must be present", encrypted.iv)
-            assertEquals("Unexpected GCM nonce length", GCM_NONCE_BYTES, encrypted.iv.size)
-            Log.i(TAG, "PASS: non-exportable Keystore AES key; synthetic AES-GCM round trip")
-            Log.i(TAG, "Key security level: ${securityLevel(key)}")
+            var encrypted: EncryptedPayload? = null
+            var recovered: ByteArray? = null
+            try {
+                encrypted = encrypt(key, plaintext)
+                recovered = decrypt(key, encrypted)
+                assertArrayEquals(plaintext, recovered)
+                assertNotNull("GCM nonce must be present", encrypted.iv)
+                assertEquals("Unexpected GCM nonce length", GCM_NONCE_BYTES, encrypted.iv.size)
+                Log.i(TAG, "PASS: non-exportable Keystore AES key; synthetic AES-GCM round trip")
+                Log.i(TAG, "Key security level: ${securityLevel(key)}")
+            } finally {
+                plaintext.fill(0)
+                recovered?.fill(0)
+                encrypted?.ciphertext?.fill(0)
+            }
         }
     }
 
     @Test
     fun modifiedCiphertextIsRejected() {
         withEphemeralKey { key ->
-            val encrypted = encrypt(key, syntheticFixture())
+            val plaintext = syntheticFixture()
+            val encrypted = encrypt(key, plaintext)
             val modified = encrypted.ciphertext.copyOf()
             modified[modified.lastIndex] = (modified.last().toInt() xor 0x01).toByte()
             try {
-                decrypt(key, EncryptedPayload(encrypted.iv, modified))
-                fail("Modified AES-GCM ciphertext was accepted")
-            } catch (_: AEADBadTagException) {
-                Log.i(TAG, "PASS: modified ciphertext rejected")
-            } catch (_: GeneralSecurityException) {
-                Log.i(TAG, "PASS: modified ciphertext rejected by provider")
+                try {
+                    decrypt(key, EncryptedPayload(encrypted.iv, modified))
+                    fail("Modified AES-GCM ciphertext was accepted")
+                } catch (_: AEADBadTagException) {
+                    Log.i(TAG, "PASS: modified ciphertext rejected by authentication tag")
+                }
             } finally {
+                plaintext.fill(0)
+                encrypted.ciphertext.fill(0)
                 modified.fill(0)
             }
         }
@@ -124,9 +135,9 @@ class AndroidKeystoreCustodyTest {
         val info = factory.getKeySpec(key, KeyInfo::class.java) as KeyInfo
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             when (info.securityLevel) {
-                3 -> "STRONGBOX"
-                2 -> "TRUSTED_ENVIRONMENT"
-                1 -> "SOFTWARE"
+                KeyProperties.SECURITY_LEVEL_STRONGBOX -> "STRONGBOX"
+                KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT -> "TRUSTED_ENVIRONMENT"
+                KeyProperties.SECURITY_LEVEL_SOFTWARE -> "SOFTWARE"
                 else -> "UNKNOWN"
             }
         } else {
