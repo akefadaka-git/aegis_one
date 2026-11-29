@@ -82,7 +82,7 @@ object AegisScreens {
                     }
                     tile.addView(AegisDesign.label(c, destination.title, 14f, AegisDesign.text, true))
                     tile.addView(AegisDesign.label(c, description, 11f, AegisDesign.secondaryText))
-                    AegisComponents.addButton(tile, "Open " + destination.shortLabel) { onNavigate(destination) }
+                    AegisComponents.addButton(tile, destination.title) { onNavigate(destination) }
                     overview.addView(tile, LinearLayout.LayoutParams(-1, -2).apply {
                         topMargin = AegisDesign.dp(c, 8)
                     })
