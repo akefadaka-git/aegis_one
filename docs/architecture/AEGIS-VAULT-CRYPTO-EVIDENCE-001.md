@@ -198,3 +198,39 @@ No physical Android, iOS/iPadOS, Windows, macOS, or Linux device test session or
 | Platform custody | OPEN — no physical-device/platform evidence | NO |
 
 Owner acceptance of ADR v1.1 does not waive either gate. Implementation remains blocked and real vault operations remain unauthorized.
+
+
+## 7. Continuation attempt — 2026-11-29
+
+### 7.1 Network acquisition retry
+
+A further direct HTTPS download was attempted from the official distribution origin for:
+
+`https://download.libsodium.org/libsodium/releases/libsodium-1.0.22-stable.tar.gz`
+
+The available execution environment's file-download operation returned `download failed`. No archive file was produced. The matching signature was not acquired, and no Minisign verification or SHA-256 calculation could be performed. This confirms that the currently available execution environment is still not a working network-capable verification host; it must not be described as one.
+
+The live official release index and installation documentation remain useful for confirming the advertised artifact name, listed size, signature naming, and verification key, but are not cryptographic evidence for the artifact bytes. The official distribution README states that stable tarballs are regularly updated copies and recommends signature verification; for a durable pin, it recommends pinning the relevant stable-branch revision. These release semantics reinforce the requirement to preserve exact bytes and an immutable source revision together.
+
+No GitHub Actions workflow was dispatched or created as a workaround. No paid runner, paid browser automation, proxy, top-up, or other metered service was used. No dependency was added or integrated.
+
+**Dependency gate remains OPEN.** The next acceptable execution must occur on a genuinely network-capable, no-cost environment that can retrieve both official files and run a trusted Minisign verifier. Preserve raw command output, tool version, exit code, archive byte length, SHA-256, and source retrieval time. If no such environment is available, report the blocker rather than downgrade verification.
+
+### 7.2 Physical-device custody collection attempt
+
+No physical device was connected to this session, and no AEGIS device-test build or platform custody harness was made available. Therefore no Android Keystore, Apple Keychain/Secure Enclave, Windows DPAPI, macOS Keychain, or Linux Secret Service operation could be exercised or observed. No hardware attestation, key properties, device logs, or two-device encrypted-backup restore evidence was generated.
+
+This is an access/evidence limitation, not a test pass or platform failure. No real vault key, recovery code, or vault operation was created or exercised.
+
+**Platform-custody gate remains OPEN.** Collection requires access to actual physical devices for every platform retained in the v1 support matrix, plus a test-only AEGIS build that exercises the platform custody adapter without creating or operating a real vault. Each test run must identify the exact source/build SHA and test artifact hash. The required per-platform evidence schema and negative-test list in Section 3 remain mandatory. A test-only harness must not persist or expose key material and must not be treated as authorization for real vault operations.
+
+### 7.3 Updated status
+
+| Gate | Latest action | Result |
+|---|---|---|
+| Dependency provenance | Direct HTTPS archive download retried | FAILED — no bytes acquired; signature and digest not verified |
+| Physical-device custody | Checked available execution/device access | BLOCKED — no physical device or test build attached |
+| Vault-operation implementation | Not started | NOT AUTHORIZED |
+| Merge/deployment | Not performed | NOT AUTHORIZED |
+
+The two evidence gates remain unresolved. Owner acceptance of ADR v1.1 remains valid as an architectural decision only and does not waive these blockers.
