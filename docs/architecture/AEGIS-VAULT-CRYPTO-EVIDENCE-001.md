@@ -2,7 +2,7 @@
 **Record ID:** AEGIS-VAULT-CRYPTO-EVIDENCE-001  
 **Version:** 1.0  
 **Date:** 2026-11-29  
-**Related ADR:** AEGIS-VAULT-CRYPTO-ADR-001 v1.0  
+**Related ADR:** AEGIS-VAULT-CRYPTO-ADR-001 v1.1  
 **Repository:** `akefadaka-git/aegis_one`  
 **Branch:** `docs/a1-baseline-a2-reconciliation`  
 **Purpose:** Close the evidence review of the ADR's dependency-provenance and platform-custody gates without treating missing evidence as a pass.
@@ -147,3 +147,54 @@ Before any real vault implementation begins, require:
 - freedesktop Secret Service: https://specifications.freedesktop.org/secret-service/latest/
 
 **No implementation, dependency addition, key generation, device enrollment, production mutation, merge, release or deployment is authorized by this record.**
+
+
+## 6. Follow-up verification attempt — 2026-11-29
+
+This section records a fresh evidence-gate attempt after owner acceptance of ADR v1.1. It supplements, and does not silently upgrade, the dispositions above.
+
+### 6.1 Updated upstream confirmation
+
+A live read of the official release index on 2026-11-29 reconfirmed these entries:
+
+| Artifact | Official index entry | Listed size | Listed timestamp |
+|---|---|---:|---|
+| Stable source archive | `libsodium-1.0.22-stable.tar.gz` | 2,108,972 bytes | 2026-11-26 21:41 |
+| Stable source signature | `libsodium-1.0.22-stable.tar.gz.minisig` | 318 bytes | 2026-11-26 21:41 |
+| Stable MinGW archive | `libsodium-1.0.22-stable-mingw.tar.gz` | 1,346,720 bytes | 2026-11-26 21:54 |
+| Stable MSVC archive | `libsodium-1.0.22-stable-msvc.zip` | 42,832,155 bytes | 2026-11-26 21:54 |
+
+The official documentation confirms that 1.0.22-stable is the current stable release and publishes the same Minisign public key already recorded in this ledger. This is upstream metadata confirmation only; it is not local artifact verification.
+
+### 6.2 Actual acquisition attempt and result
+
+The execution environment was checked again:
+- `minisign` executable: NOT INSTALLED.
+- DNS resolution for `download.libsodium.org`: FAILED.
+- HTTPS retrieval of both the archive and matching signature using `curl`: FAILED with `curl: (6) Could not resolve host: download.libsodium.org`.
+- Local artifact files: neither archive nor signature was acquired; no byte length or local SHA-256 exists.
+- Minisign verification: NOT RUN; no signature-pass claim.
+- No dependency was added, built, vendored, or integrated.
+
+The web-visible official release index and documentation were used only to confirm published metadata and key identity. They do not substitute for obtaining the exact bytes and running cryptographic verification.
+
+### 6.3 Updated DP disposition
+
+DP-01 through DP-04 remain IDENTIFIED from upstream metadata. DP-05 through DP-14 remain NOT VERIFIED. In particular, DP-02/DP-03 identify the official filenames and listed sizes but the exact bytes remain unacquired. DP-06 remains NOT VERIFIED; no stable archive digest is asserted.
+
+**Gate result: OPEN — BLOCKED BY ARTIFACT ACQUISITION AND VERIFICATION.** The next dependency action requires an execution environment with working outbound DNS/HTTPS to the official distribution origin and a trusted Minisign verifier. No paid service or top-up is required or authorized.
+
+### 6.4 Platform-custody follow-up
+
+No physical Android, iOS/iPadOS, Windows, macOS, or Linux device test session or signed AEGIS platform artifact was available in this execution context. No device/provider operation was attempted. Therefore all five platform custody rows remain NOT VERIFIED. Emulator or CI adapter results, if later obtained, must remain explicitly classified as non-hardware evidence.
+
+**Gate result: OPEN — BLOCKED BY MISSING PHYSICAL-DEVICE / PLATFORM EVIDENCE.** To close it, collect the per-platform evidence package defined in Section 3 from actual supported environments, or explicitly remove an unevidenced platform from v1 scope. No vault key, recovery code, or real vault operation is to be created as part of evidence collection.
+
+### 6.5 Current gate summary
+
+| Gate | Current status | Verified closure |
+|---|---|---|
+| Dependency provenance | OPEN — artifact bytes unavailable; signature and digest not verified | NO |
+| Platform custody | OPEN — no physical-device/platform evidence | NO |
+
+Owner acceptance of ADR v1.1 does not waive either gate. Implementation remains blocked and real vault operations remain unauthorized.
