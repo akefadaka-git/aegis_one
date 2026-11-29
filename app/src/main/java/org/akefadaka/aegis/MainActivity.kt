@@ -86,19 +86,19 @@ class MainActivity : Activity() {
         addButton(system, "Refresh system check", ::runSystemCheck)
 
         val scan = card("FILE VIRUS INSPECTION", "Choose a file. Inspection stays on this device.")
-        scan.addView(text("Checks SHA-256, the harmless EICAR test marker, selected file signatures and executable/script file types. This is not a complete antivirus engine.", 12f, Color.rgb(84, 101, 121), false))
+        scan.addView(text("Checks SHA-256, the harmless EICAR test marker, selected file signatures and executable/script file types. This is not a complete antivirus engine.", 12f, Color.rgb(165, 183, 204), false))
         addButton(scan, "Choose file to inspect", ::chooseFile)
-        fileResults = text("No file inspected yet.", 13f, Color.rgb(40, 55, 72), false)
+        fileResults = text("No file inspected yet.", 13f, Color.rgb(222, 232, 244), false)
         scan.addView(fileResults)
 
         val apps = card("APP & MALICIOUS-ACTIVITY INDICATORS", "Review launcher-visible apps for sensitive declared capabilities")
-        apps.addView(text("Permission declarations and special service declarations are review indicators only. They do not prove an app is malicious or that a permission is currently granted.", 12f, Color.rgb(84, 101, 121), false))
+        apps.addView(text("Permission declarations and special service declarations are review indicators only. They do not prove an app is malicious or that a permission is currently granted.", 12f, Color.rgb(165, 183, 204), false))
         addButton(apps, "Review installed apps", ::reviewApps)
-        appResults = text("App review has not been run.", 13f, Color.rgb(40, 55, 72), false)
+        appResults = text("App review has not been run.", 13f, Color.rgb(222, 232, 244), false)
         apps.addView(appResults)
 
         val theft = card("ANTI-THEFT & EMERGENCY ALARM", "User-controlled assistance; no hidden tracking")
-        theft.addView(text("The alarm works only while this app is open. Use Android's own security settings to configure supported device-finding and lock-screen features.", 12f, Color.rgb(84, 101, 121), false))
+        theft.addView(text("The alarm works only while this app is open. Use Android's own security settings to configure supported device-finding and lock-screen features.", 12f, Color.rgb(165, 183, 204), false))
         addButton(theft, "Sound device-finding alarm (10 seconds)", ::startAlarm)
         addButton(theft, "Stop alarm", ::stopAlarm)
         addButton(theft, "Open Android security settings", ::openSecuritySettings)
@@ -111,7 +111,7 @@ class MainActivity : Activity() {
                 "• No background location, remote lock/wipe, or silent monitoring.\n" +
                 "• No cloud upload or file retention.\n" +
                 "• 'No local rule matched' is not a clean bill of health.",
-            12f, Color.rgb(84, 101, 121), false
+            12f, Color.rgb(165, 183, 204), false
         ))
 
         content.addView(text("AEGIS ONE • Local protection foundation", 11f, Color.rgb(145, 166, 190), false).apply {
