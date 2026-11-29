@@ -184,7 +184,7 @@ switch ($Mode) {
             )
 
             # This temporary file contains only a DPAPI ciphertext blob, never plaintext or a key.
-            $stream = New-Object System.IO.FileStream(
+            $stream = [System.IO.File]::Open(
                 $path,
                 [System.IO.FileMode]::CreateNew,
                 [System.IO.FileAccess]::Write,
