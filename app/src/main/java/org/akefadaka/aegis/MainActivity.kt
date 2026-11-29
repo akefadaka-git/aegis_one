@@ -1,14 +1,358 @@
 package org.akefadaka.aegis
+
 import android.app.Activity
+import android.app.admin.DevicePolicyManager
+import android.app.KeyguardManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.provider.OpenableColumns
+import android.view.Gravity
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
-/** Minimal shell; no device controls are enabled by this activity. */
+
+/**
+ * Local-first consumer UI. Findings are tied to observable Android signals
+ * or bounded local file rules; this Activity does not claim OS-level powers.
+ */
 class MainActivity : Activity() {
- override fun onCreate(savedInstanceState: Bundle?) {
-  super.onCreate(savedInstanceState)
-  setContentView(TextView(this).apply {
-   text="AEGIS ONE\n\nLocal protection foundation\nSecurity posture: UNKNOWN\nNo device controls are active."
-   textSize=18f; setPadding(32,48,32,32)
-  })
- }
+    private lateinit var content: LinearLayout
+    private lateinit var postureText: TextView
+    private lateinit var systemResults: TextView
+    private lateinit var fileResults: TextView
+    private lateinit var appResults: TextView
+    private var alarm: ToneGenerator? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        buildInterface()
+        runSystemCheck()
+    }
+
+    private fun buildInterface() {
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(Color.rgb(242, 245, 249))
+            isFillViewport = true
+        }
+        content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(22), dp(18), dp(32))
+        }
+        scroll.addView(content)
+        setContentView(scroll)
+
+        content.addView(TextView(this).apply {
+            text = "AEGIS ONE"
+            textSize = 27f
+            setTextColor(Color.rgb(13, 35, 63))
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        content.addView(text("ANDROID SECURITY & DEVICE PROTECTION", 11f, Color.rgb(76, 96, 119), true).apply {
+            setPadding(0, dp(4), 0, dp(16))
+        })
+
+        val hero = card("SECURITY POSTURE", "Live checks from this device. Unknown means not verified.")
+        postureText = text("CHECKING DEVICE…", 21f, Color.rgb(13, 35, 63), true)
+        hero.addView(postureText)
+        hero.addView(text("No fabricated safety score. A limited check cannot certify a device as malware-free.", 12f, Color.rgb(84, 101, 121), false))
+        addButton(hero, "Run system security check", ::runSystemCheck)
+
+        val system = card("SYSTEM SECURITY", "Android settings and device signals")
+        systemResults = text("Collecting available signals…", 13f, Color.rgb(40, 55, 72), false)
+        system.addView(systemResults)
+        addButton(system, "Refresh system check", ::runSystemCheck)
+
+        val scan = card("FILE VIRUS INSPECTION", "Choose a file. Inspection stays on this device.")
+        scan.addView(text("Checks SHA-256, the harmless EICAR test marker, selected file signatures and executable/script file types. This is not a complete antivirus engine.", 12f, Color.rgb(84, 101, 121), false))
+        addButton(scan, "Choose file to inspect", ::chooseFile)
+        fileResults = text("No file inspected yet.", 13f, Color.rgb(40, 55, 72), false)
+        scan.addView(fileResults)
+
+        val apps = card("APP & MALICIOUS-ACTIVITY INDICATORS", "Review launcher-visible apps for sensitive declared capabilities")
+        apps.addView(text("Permission declarations and special service declarations are review indicators only. They do not prove an app is malicious or that a permission is currently granted.", 12f, Color.rgb(84, 101, 121), false))
+        addButton(apps, "Review installed apps", ::reviewApps)
+        appResults = text("App review has not been run.", 13f, Color.rgb(40, 55, 72), false)
+        apps.addView(appResults)
+
+        val theft = card("ANTI-THEFT & EMERGENCY ALARM", "User-controlled assistance; no hidden tracking")
+        theft.addView(text("The alarm works only while this app is open. Use Android's own security settings to configure supported device-finding and lock-screen features.", 12f, Color.rgb(84, 101, 121), false))
+        addButton(theft, "Sound device-finding alarm (10 seconds)", ::startAlarm)
+        addButton(theft, "Stop alarm", ::stopAlarm)
+        addButton(theft, "Open Android security settings", ::openSecuritySettings)
+
+        val limits = card("PROTECTION LIMITS", "What this build can and cannot see")
+        limits.addView(text(
+            "• No root or OEM access.\n" +
+                "• Cannot inspect another app's private data.\n" +
+                "• Cannot observe every running process or network flow.\n" +
+                "• No background location, remote lock/wipe, or silent monitoring.\n" +
+                "• No cloud upload or file retention.\n" +
+                "• 'No local rule matched' is not a clean bill of health.",
+            12f, Color.rgb(84, 101, 121), false
+        ))
+
+        content.addView(text("AEGIS ONE • Local protection foundation", 11f, Color.rgb(105, 119, 137), false).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(18), 0, 0)
+        })
+    }
+
+    private fun card(title: String, subtitle: String): LinearLayout {
+        val outer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(15), dp(16), dp(15))
+            background = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), Color.rgb(225, 231, 239))
+            }
+        }
+        outer.addView(text(title, 14f, Color.rgb(20, 49, 79), true))
+        outer.addView(text(subtitle, 11f, Color.rgb(105, 119, 137), false).apply {
+            setPadding(0, dp(4), 0, dp(12))
+        })
+        content.addView(outer, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(13) })
+        return outer
+    }
+
+    private fun text(value: String, size: Float, color: Int, bold: Boolean): TextView =
+        TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            if (bold) typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(4), 0, dp(5))
+        }
+
+    private fun addButton(parent: LinearLayout, label: String, action: () -> Unit) {
+        parent.addView(Button(this).apply {
+            text = label
+            isAllCaps = false
+            textSize = 14f
+            setOnClickListener { action() }
+        }, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(5) })
+    }
+
+    private fun runSystemCheck() {
+        val lines = mutableListOf<String>()
+        var critical = 0
+        var warnings = 0
+
+        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        val secureLock = runCatching { keyguard.isDeviceSecure }.getOrDefault(false)
+        if (secureLock) lines += "PASS • Secure screen lock is configured."
+        else {
+            critical++
+            lines += "ACTION REQUIRED • No secure screen lock was detected."
+        }
+
+        lines += "INFO • Android API ${Build.VERSION.SDK_INT}; security patch: ${Build.VERSION.SECURITY_PATCH.ifBlank { "UNKNOWN" }}."
+
+        val adb = runCatching {
+            Settings.Global.getInt(contentResolver, Settings.Global.ADB_ENABLED, 0) == 1
+        }.getOrDefault(false)
+        if (adb) {
+            warnings++
+            lines += "REVIEW • USB debugging (ADB) is enabled."
+        } else lines += "PASS • USB debugging (ADB) is not enabled."
+
+        val developer = runCatching {
+            Settings.Global.getInt(contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
+        }.getOrDefault(false)
+        if (developer) {
+            warnings++
+            lines += "REVIEW • Developer options are enabled."
+        } else lines += "PASS • Developer options are not enabled."
+
+        val encryption = runCatching {
+            val manager = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+            manager.storageEncryptionStatus
+        }.getOrNull()
+        when (encryption) {
+            DevicePolicyManager.ENCRYPTION_STATUS_ACTIVE -> lines += "PASS • Android reports storage encryption active."
+            DevicePolicyManager.ENCRYPTION_STATUS_INACTIVE -> {
+                critical++
+                lines += "ACTION REQUIRED • Android reports storage encryption inactive."
+            }
+            DevicePolicyManager.ENCRYPTION_STATUS_UNSUPPORTED -> lines += "UNAVAILABLE • Android reports storage encryption status unsupported."
+            DevicePolicyManager.ENCRYPTION_STATUS_ACTIVATING -> lines += "PENDING • Android reports storage encryption is activating."
+            else -> lines += "UNKNOWN • Storage-encryption status could not be verified."
+        }
+
+        val posture = when {
+            critical > 0 -> "ACTION REQUIRED"
+            warnings > 0 -> "REVIEW RECOMMENDED"
+            else -> "NO CRITICAL SIGNALS FOUND"
+        }
+        postureText.text = posture
+        postureText.setTextColor(
+            if (critical > 0) Color.rgb(177, 45, 45)
+            else if (warnings > 0) Color.rgb(166, 105, 19)
+            else Color.rgb(24, 112, 77)
+        )
+        systemResults.text = lines.joinToString("\n")
+    }
+
+    private fun chooseFile() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        startActivityForResult(intent, REQUEST_FILE)
+    }
+
+    @Deprecated("Legacy activity result is retained to avoid adding a new dependency.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_FILE || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        fileResults.text = "Inspecting selected file…"
+        Thread {
+            val resultText = runCatching {
+                val name = displayName(uri)
+                val result = contentResolver.openInputStream(uri)?.use { stream ->
+                    LocalFileScanEngine.scan(name, stream)
+                } ?: error("Android could not open the selected file.")
+                buildString {
+                    appendLine(if (result.hasIndicators) "REVIEW INDICATORS FOUND" else "NO LOCAL RULE MATCHED")
+                    appendLine("File: ${result.fileName}")
+                    appendLine("Bytes inspected: ${result.bytesScanned}")
+                    appendLine("SHA-256: ${result.sha256}")
+                    if (result.findings.isEmpty()) appendLine("No configured local rule matched. This does not prove the file is safe.")
+                    else result.findings.forEach { appendLine("• " + it) }
+                    append("Inspection is local-only; no cloud reputation or full malware signature database is configured.")
+                }
+            }.getOrElse { error ->
+                "INSPECTION NOT COMPLETED\n${error.message ?: error.javaClass.simpleName}"
+            }
+            runOnUiThread { fileResults.text = resultText }
+        }.start()
+    }
+
+    private fun displayName(uri: Uri): String {
+        var name = "selected-file"
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (index >= 0) name = cursor.getString(index) ?: name
+            }
+        }
+        return name
+    }
+
+    private fun reviewApps() {
+        appResults.text = "Reviewing launcher-visible app metadata…"
+        Thread {
+            val report = runCatching {
+                val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    packageManager.queryIntentActivities(launcher, PackageManager.ResolveInfoFlags.of(0L))
+                } else {
+                    @Suppress("DEPRECATION")
+                    packageManager.queryIntentActivities(launcher, 0)
+                }
+                val packages = resolved.mapNotNull { it.activityInfo?.packageName }
+                    .distinct().filter { it != packageName }.sorted()
+                val findings = mutableListOf<String>()
+                var reviewed = 0
+
+                for (pkg in packages) {
+                    val info = getPackageInfoForReview(pkg) ?: continue
+                    reviewed++
+                    val requested = info.requestedPermissions?.toSet().orEmpty()
+                    val indicators = mutableListOf<String>()
+                    if ("android.permission.REQUEST_INSTALL_PACKAGES" in requested) indicators += "package-install request"
+                    if ("android.permission.SYSTEM_ALERT_WINDOW" in requested) indicators += "overlay"
+                    if ("android.permission.READ_SMS" in requested || "android.permission.RECEIVE_SMS" in requested) indicators += "SMS access"
+                    if ("android.permission.RECORD_AUDIO" in requested) indicators += "microphone"
+                    if ("android.permission.CAMERA" in requested) indicators += "camera"
+                    if ("android.permission.ACCESS_FINE_LOCATION" in requested) indicators += "precise location"
+                    if ("android.permission.READ_CONTACTS" in requested) indicators += "contacts"
+                    if (info.services.orEmpty().any { it.permission == "android.permission.BIND_ACCESSIBILITY_SERVICE" }) indicators += "accessibility service"
+                    if (info.receivers.orEmpty().any { it.permission == "android.permission.BIND_DEVICE_ADMIN" }) indicators += "device-admin receiver"
+                    if (indicators.isNotEmpty()) {
+                        val label = runCatching {
+                            info.applicationInfo?.let { packageManager.getApplicationLabel(it).toString() } ?: pkg
+                        }.getOrDefault(pkg)
+                        findings += "• ${label}: ${indicators.joinToString(", ")}"
+                    }
+                }
+
+                buildString {
+                    appendLine("Launcher-visible apps reviewed: ${reviewed}")
+                    appendLine("Apps with review indicators: ${findings.size}")
+                    if (findings.isEmpty()) appendLine("No configured indicators were found in the visible app metadata.")
+                    else findings.take(20).forEach { appendLine(it) }
+                    if (findings.size > 20) appendLine("…and ${findings.size - 20} more.")
+                    append("These are permission/service declarations, not malware detections. Android may hide other installed packages from this app.")
+                }
+            }.getOrElse { "APP REVIEW UNAVAILABLE\n${it.message ?: it.javaClass.simpleName}" }
+            runOnUiThread { appResults.text = report }
+        }.start()
+    }
+
+    private fun getPackageInfoForReview(packageName: String): PackageInfo? = runCatching {
+        val flags = PackageManager.GET_PERMISSIONS or PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(flags.toLong()))
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageInfo(packageName, flags)
+        }
+    }.getOrNull()
+
+    private fun startAlarm() {
+        stopAlarm()
+        alarm = runCatching { ToneGenerator(AudioManager.STREAM_ALARM, 100) }.getOrNull()
+        val started = runCatching {
+            alarm?.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 10_000) == true
+        }.getOrDefault(false)
+        if (!started) {
+            runCatching { alarm?.release() }
+            alarm = null
+            fileResults.text = "The device did not allow the local alarm tone to start."
+        }
+    }
+
+    private fun stopAlarm() {
+        runCatching { alarm?.stopTone() }
+        runCatching { alarm?.release() }
+        alarm = null
+    }
+
+    private fun openSecuritySettings() {
+        val intent = Intent(Settings.ACTION_SECURITY_SETTINGS)
+        runCatching { startActivity(intent) }.onFailure {
+            startActivity(Intent(Settings.ACTION_SETTINGS))
+        }
+    }
+
+    override fun onDestroy() {
+        stopAlarm()
+        super.onDestroy()
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private companion object {
+        const val REQUEST_FILE = 4107
+    }
 }
