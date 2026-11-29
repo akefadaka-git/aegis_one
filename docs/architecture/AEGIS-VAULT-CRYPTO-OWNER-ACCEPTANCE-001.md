@@ -4,7 +4,7 @@
 - Decision date: 2026-11-29
 - Decision authority: Project owner
 - Decision status: ACCEPTED AS PROPOSED DESIGN BASELINE; EVIDENCE-CONDITIONAL
-- Repository: ake fadaka-git/aegis_one
+- Repository: akefadaka-git/aegis_one
 - Branch: docs/a1-baseline-a2-reconciliation
 
 ## Decision
