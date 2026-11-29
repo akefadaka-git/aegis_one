@@ -20,6 +20,7 @@ import android.provider.OpenableColumns
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ImageView
 import android.content.res.ColorStateList
 import android.widget.ScrollView
@@ -35,6 +36,10 @@ class MainActivity : Activity() {
     private lateinit var systemResults: TextView
     private lateinit var fileResults: TextView
     private lateinit var appResults: TextView
+    private lateinit var scanProgress: ProgressBar
+    private lateinit var scanStatus: TextView
+    private lateinit var appProgress: ProgressBar
+    private lateinit var appStatus: TextView
     private var alarm: ToneGenerator? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,9 +75,10 @@ class MainActivity : Activity() {
         brandCopy.addView(text("SMART DEVICE SECURITY", 11f, Color.rgb(83, 211, 232), true))
         brand.addView(brandCopy)
         content.addView(brand)
-        content.addView(text("Your device. Your control. Local-first protection.", 13f, Color.rgb(160, 178, 201), false).apply {
-            setPadding(0, 0, 0, dp(16))
-        })
+        val welcome = card("WELCOME TO YOUR SECURITY CENTER", "A calmer, clearer view of your device protection.")
+        welcome.addView(text("Your device. Your control.", 22f, Color.rgb(245, 249, 255), true))
+        welcome.addView(text("Good to have you here. Start with a system check, inspect a file, or review app permissions. Your inspection data stays on this device.", 13f, Color.rgb(178, 196, 216), false))
+        welcome.addView(text("LOCAL-FIRST  •  PRIVATE BY DESIGN  •  USER CONTROLLED", 10f, Color.rgb(83, 211, 232), true).apply { setPadding(0, dp(9), 0, 0) })
 
         val hero = card("SECURITY POSTURE", "Live checks from this device. Unknown means not verified.")
         postureText = text("CHECKING DEVICE…", 21f, Color.rgb(235, 245, 255), true)
@@ -88,12 +94,20 @@ class MainActivity : Activity() {
         val scan = card("FILE VIRUS INSPECTION", "Choose a file. Inspection stays on this device.")
         scan.addView(text("Checks SHA-256, the harmless EICAR test marker, selected file signatures and executable/script file types. This is not a complete antivirus engine.", 12f, Color.rgb(165, 183, 204), false))
         addButton(scan, "Choose file to inspect", ::chooseFile)
+        scanProgress = ProgressBar(this).apply { isIndeterminate = true; visibility = android.view.View.GONE }
+        scanStatus = text("Ready when you are — choose a file to begin.", 12f, Color.rgb(145, 190, 210), true)
+        scan.addView(scanProgress)
+        scan.addView(scanStatus)
         fileResults = text("No file inspected yet.", 13f, Color.rgb(222, 232, 244), false)
         scan.addView(fileResults)
 
         val apps = card("APP & MALICIOUS-ACTIVITY INDICATORS", "Review launcher-visible apps for sensitive declared capabilities")
         apps.addView(text("Permission declarations and special service declarations are review indicators only. They do not prove an app is malicious or that a permission is currently granted.", 12f, Color.rgb(165, 183, 204), false))
         addButton(apps, "Review installed apps", ::reviewApps)
+        appProgress = ProgressBar(this).apply { isIndeterminate = true; visibility = android.view.View.GONE }
+        appStatus = text("App review is ready.", 12f, Color.rgb(145, 190, 210), true)
+        apps.addView(appProgress)
+        apps.addView(appStatus)
         appResults = text("App review has not been run.", 13f, Color.rgb(222, 232, 244), false)
         apps.addView(appResults)
 
@@ -124,11 +138,14 @@ class MainActivity : Activity() {
         val outer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(15), dp(16), dp(15))
-            background = GradientDrawable().apply {
-                setColor(Color.rgb(18, 31, 49))
-                cornerRadius = dp(16).toFloat()
-                setStroke(dp(1), Color.rgb(36, 57, 80))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(23, 40, 61), Color.rgb(14, 27, 44))
+            ).apply {
+                cornerRadius = dp(19).toFloat()
+                setStroke(dp(1), Color.rgb(45, 72, 96))
             }
+            elevation = dp(3).toFloat()
         }
         outer.addView(text(title, 14f, Color.rgb(113, 205, 239), true))
         outer.addView(text(subtitle, 11f, Color.rgb(145, 166, 190), false).apply {
@@ -156,8 +173,14 @@ class MainActivity : Activity() {
             isAllCaps = false
             textSize = 14f
             setTextColor(Color.rgb(5, 23, 39))
-            backgroundTintList = ColorStateList.valueOf(Color.rgb(83, 211, 232))
-            setOnClickListener { action() }
+            textSize = 14f
+            minHeight = dp(48)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(91, 216, 231))
+                cornerRadius = dp(13).toFloat()
+            }
+            elevation = dp(2).toFloat()
+            setOnClickListener { isEnabled = false; alpha = 0.72f; postDelayed({ isEnabled = true; alpha = 1f }, 450); action() }
         }, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
@@ -271,7 +294,10 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQUEST_FILE || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
-        fileResults.text = "Inspecting selected file…"
+        fileResults.text = ""
+        scanProgress.visibility = android.view.View.VISIBLE
+        scanStatus.text = "SCANNING SELECTED FILE • LOCAL INSPECTION IN PROGRESS"
+        scanStatus.setTextColor(Color.rgb(83, 211, 232))
         Thread {
             val resultText = runCatching {
                 val name = displayName(uri)
@@ -290,7 +316,12 @@ class MainActivity : Activity() {
             }.getOrElse { error ->
                 "INSPECTION NOT COMPLETED\n${error.message ?: error.javaClass.simpleName}"
             }
-            runOnUiThread { fileResults.text = resultText }
+            runOnUiThread {
+                scanProgress.visibility = android.view.View.GONE
+                scanStatus.text = if (resultText.startsWith("INSPECTION NOT COMPLETED")) "SCAN INTERRUPTED — CHECK DETAILS" else "INSPECTION COMPLETE • REVIEW THE FINDINGS BELOW"
+                scanStatus.setTextColor(if (resultText.startsWith("INSPECTION NOT COMPLETED")) Color.rgb(255, 154, 126) else Color.rgb(83, 211, 232))
+                fileResults.text = resultText
+            }
         }.start()
     }
 
@@ -306,7 +337,10 @@ class MainActivity : Activity() {
     }
 
     private fun reviewApps() {
-        appResults.text = "Reviewing launcher-visible app metadata…"
+        appResults.text = ""
+        appProgress.visibility = android.view.View.VISIBLE
+        appStatus.text = "REVIEWING VISIBLE APP METADATA…"
+        appStatus.setTextColor(Color.rgb(83, 211, 232))
         Thread {
             val report = runCatching {
                 val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -352,7 +386,12 @@ class MainActivity : Activity() {
                     append("These are permission/service declarations, not malware detections. Android may hide other installed packages from this app.")
                 }
             }.getOrElse { "APP REVIEW UNAVAILABLE\n${it.message ?: it.javaClass.simpleName}" }
-            runOnUiThread { appResults.text = report }
+            runOnUiThread {
+                appProgress.visibility = android.view.View.GONE
+                appStatus.text = if (report.startsWith("APP REVIEW UNAVAILABLE")) "REVIEW UNAVAILABLE" else "APP REVIEW COMPLETE • DECLARATION INDICATORS ONLY"
+                appStatus.setTextColor(if (report.startsWith("APP REVIEW UNAVAILABLE")) Color.rgb(255, 154, 126) else Color.rgb(83, 211, 232))
+                appResults.text = report
+            }
         }.start()
     }
 
