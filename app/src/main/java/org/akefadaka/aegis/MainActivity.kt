@@ -351,6 +351,7 @@ class MainActivity : Activity() {
                 val reviewed = reviewedPackages.size
 
                 for (info in reviewedPackages) {
+                    val pkg = info.packageName
                     val requested = info.requestedPermissions?.toSet().orEmpty()
                     val indicators = mutableListOf<String>()
                     if ("android.permission.REQUEST_INSTALL_PACKAGES" in requested) indicators += "package-install request"
