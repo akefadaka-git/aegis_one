@@ -32,6 +32,7 @@ class AndroidVaultStore(
     }
 
     /** Creates a locked-down encrypted vault and durably stores its empty envelope. */
+    @Synchronized
     fun createVault(): Created {
         val created = engine.create()
         try {
@@ -46,9 +47,11 @@ class AndroidVaultStore(
     }
 
     /** Encrypts before persistence; AtomicFile prevents a partial record-container write. */
+    @Synchronized
     fun putRecord(vaultId: String, recordId: String, plaintext: ByteArray) {
         requireOpaqueId(vaultId, "vault")
         requireOpaqueId(recordId, "record")
+        require(plaintext.size <= MAX_RECORD_BYTES - MIN_CIPHERTEXT_BYTES) { "Vault record exceeds size limit" }
         val state = readState(vaultId)
         val ciphertext = engine.encryptPayload(state.envelope, recordId, plaintext)
         val records = LinkedHashMap(state.records)
@@ -57,6 +60,7 @@ class AndroidVaultStore(
     }
 
     /** Returns plaintext only to the caller; no plaintext is written to disk or logged. */
+    @Synchronized
     fun getRecord(vaultId: String, recordId: String): ByteArray {
         requireOpaqueId(vaultId, "vault")
         requireOpaqueId(recordId, "record")
@@ -69,6 +73,7 @@ class AndroidVaultStore(
      * The export is the encrypted container itself: envelope, wrapped keys,
      * opaque record IDs, and ciphertext only. No recovery code is included.
      */
+    @Synchronized
     fun exportCiphertextOnly(vaultId: String): ByteArray {
         requireOpaqueId(vaultId, "vault")
         return encode(readState(vaultId))
@@ -78,6 +83,7 @@ class AndroidVaultStore(
      * Authenticates the recovery wrap and every record before atomically replacing
      * the destination container. A wrong code or tampered record leaves old state intact.
      */
+    @Synchronized
     fun importCiphertextOnly(packageBytes: ByteArray, recoveryCode: String): String {
         require(packageBytes.size in HEADER_BYTES..MAX_CONTAINER_BYTES) { "Invalid vault export size" }
         val imported = decode(packageBytes)
@@ -94,12 +100,14 @@ class AndroidVaultStore(
         return vaultId
     }
 
+    @Synchronized
     fun deleteVault(vaultId: String) {
         requireOpaqueId(vaultId, "vault")
         vaultFile(vaultId).delete()
         engine.deleteLocalCustody(vaultId)
     }
 
+    @Synchronized
     fun listVaultIds(): List<String> =
         root.listFiles()
             ?.filter { it.isFile && it.name.matches(Regex("[a-f0-9]{64}\\.vault")) }
@@ -232,7 +240,7 @@ class AndroidVaultStore(
         val ENVELOPE_MAGIC = "AGVLT001".toByteArray(Charsets.US_ASCII)
         const val VERSION = 1
         const val ID_BYTES = 64
-        const val ENVELOPE_BYTES = 220
+        const val ENVELOPE_BYTES = 236
         const val HEADER_BYTES = 8 + 4 + 4 + ENVELOPE_BYTES + 4
         const val MIN_CIPHERTEXT_BYTES = 12 + 16
         const val MAX_RECORD_BYTES = 16 * 1024 * 1024
