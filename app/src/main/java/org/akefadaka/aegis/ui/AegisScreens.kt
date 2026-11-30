@@ -333,8 +333,48 @@ object AegisScreens {
                 AegisComponents.addCard(page, card)
             }
 
-            AegisDestination.HISTORY ->
-                placeholder(c, page, "No security event history has been persisted in this build.")
+            AegisDestination.HISTORY -> {
+                val card = AegisComponents.card(c, "LOCAL SECURITY ACTIVITY",
+                    "On-device analysis history. Message contents and URLs are not stored.")
+                val history = c.getSharedPreferences("aegis_spam_history", Context.MODE_PRIVATE)
+                    .getString("entries", "").orEmpty()
+                val entries = history.lines().filter { it.isNotBlank() }.take(30)
+                if (entries.isEmpty()) {
+                    card.addView(AegisDesign.label(c,
+                        "No local analysis events yet. Run a message or link analysis to create a privacy-safe entry.",
+                        12f, AegisDesign.secondaryText))
+                } else {
+                    entries.forEach { entry ->
+                        val parts = entry.split("|", limit = 3)
+                        if (parts.size == 3) {
+                            val time = parts[0].toLongOrNull()?.let {
+                                java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
+                                    .format(java.util.Date(it))
+                            } ?: "Time unavailable"
+                            val color = when (parts[1]) {
+                                "HIGH" -> AegisDesign.critical
+                                "REVIEW" -> AegisDesign.warning
+                                else -> AegisDesign.success
+                            }
+                            card.addView(AegisDesign.label(c, parts[1] + " • " + time, 12f, color, true))
+                            card.addView(AegisDesign.label(c, parts[2], 11f, AegisDesign.secondaryText))
+                        }
+                    }
+                }
+                AegisComponents.addButton(card, "Clear local analysis history") {
+                    android.app.AlertDialog.Builder(c)
+                        .setTitle("Clear local history?")
+                        .setMessage("This removes saved analysis timestamps and risk labels from this device. It does not change call-blocking rules.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Clear") { _, _ ->
+                            c.getSharedPreferences("aegis_spam_history", Context.MODE_PRIVATE)
+                                .edit().clear().apply()
+                            card.removeAllViews()
+                            card.addView(AegisDesign.label(c, "Local analysis history cleared.", 12f, AegisDesign.success))
+                        }.show()
+                }
+                AegisComponents.addCard(page, card)
+            }
             AegisDestination.PRIVACY -> {
                 val card = AegisComponents.card(c, "AEGIS ONE PRIVACY ACCESS",
                     "Read-only review of special access granted to this app. These checks do not inspect other apps.")
@@ -397,8 +437,58 @@ object AegisScreens {
             }
             AegisDestination.ENCRYPTION ->
                 placeholder(c, page, "Vault and key management are not yet active. No secure-vault capability is claimed until cryptographic implementation and recovery tests pass.")
-            AegisDestination.SETTINGS ->
-                placeholder(c, page, "Settings will be added as functional controls. No inactive switch is presented as active protection.")
+            AegisDestination.SETTINGS -> {
+                val card = AegisComponents.card(c, "LOCAL DATA & APP SETTINGS",
+                    "Manage AEGIS data stored on this device and open Android's authoritative app controls.")
+                val spamHistoryCount = c.getSharedPreferences("aegis_spam_history", Context.MODE_PRIVATE)
+                    .getString("entries", "").orEmpty().lines().count { it.isNotBlank() }
+                val blockedCount = c.getSharedPreferences(
+                    org.akefadaka.aegis.AegisCallScreeningService.PREFERENCES, Context.MODE_PRIVATE
+                ).getStringSet(
+                    org.akefadaka.aegis.AegisCallScreeningService.BLOCKED_NUMBERS, emptySet()
+                ).orEmpty().size
+                card.addView(AegisDesign.label(c,
+                    "Saved message-analysis summaries: $spamHistoryCount (maximum 30)\nBlocked phone numbers: $blockedCount\nMessage content is not retained.",
+                    12f, AegisDesign.secondaryText))
+                AegisComponents.addButton(card, "Open AEGIS ONE Android app settings") {
+                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + c.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { c.startActivity(intent) }
+                }
+                AegisComponents.addButton(card, "Open Android notification settings") {
+                    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                        putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    runCatching { c.startActivity(intent) }
+                }
+                AegisComponents.addButton(card, "Clear local analysis history") {
+                    android.app.AlertDialog.Builder(c)
+                        .setTitle("Clear local analysis history?")
+                        .setMessage("Only saved timestamps and risk labels are removed. Your blocked-number list remains unchanged.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Clear") { _, _ ->
+                            c.getSharedPreferences("aegis_spam_history", Context.MODE_PRIVATE)
+                                .edit().clear().apply()
+                            card.addView(AegisDesign.label(c, "Analysis history cleared. Reopen Settings to refresh counts.", 11f, AegisDesign.success))
+                        }.show()
+                }
+                AegisComponents.addButton(card, "Remove all blocked numbers") {
+                    android.app.AlertDialog.Builder(c)
+                        .setTitle("Remove all blocked numbers?")
+                        .setMessage("This disables every locally configured call-block rule. Call screening remains subject to Android's role.")
+                        .setNegativeButton("Keep numbers", null)
+                        .setPositiveButton("Remove all") { _, _ ->
+                            c.getSharedPreferences(
+                                org.akefadaka.aegis.AegisCallScreeningService.PREFERENCES, Context.MODE_PRIVATE
+                            ).edit().remove(
+                                org.akefadaka.aegis.AegisCallScreeningService.BLOCKED_NUMBERS
+                            ).apply()
+                            card.addView(AegisDesign.label(c, "Blocked-number rules removed.", 11f, AegisDesign.warning))
+                        }.show()
+                }
+                AegisComponents.addCard(page, card)
+            }
             AegisDestination.ABOUT ->
                 placeholder(c, page, "AEGIS ONE local protection foundation. This build does not replace Android platform security or Google Play Protect.")
         }
