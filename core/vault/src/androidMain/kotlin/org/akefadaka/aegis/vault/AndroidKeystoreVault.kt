@@ -37,15 +37,16 @@ class AndroidKeystoreVault(
             recoveryBytes, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
         )
         val salt = randomBytes(16)
+        val deviceKeyId = randomBytes(16)
         val dekBytes = randomBytes(32)
         try {
-            val localKey = getOrCreateDeviceKey(id)
-            val deviceWrap = encrypt(localKey, dekBytes, aad(id, "device-wrap"))
+            val localKey = getOrCreateDeviceKey(id, deviceKeyId)
+            val deviceWrap = encrypt(localKey, dekBytes, aad(id, "device-wrap", deviceKeyId.toHex()))
             val recoveryKeyBytes = hkdfSha256(recoveryBytes, salt, RECOVERY_INFO)
             try {
                 val recoveryKey = SecretKeySpec(recoveryKeyBytes, "AES")
                 val recoveryWrap = encrypt(recoveryKey, dekBytes, aad(id, "recovery-wrap"))
-                return Created(Envelope(id, salt, deviceWrap.first, deviceWrap.second,
+                return Created(Envelope(id, salt, deviceKeyId, deviceWrap.first, deviceWrap.second,
                     recoveryWrap.first, recoveryWrap.second).encode(), recoveryCode, id)
             } finally {
                 recoveryKeyBytes.fill(0)
@@ -101,9 +102,10 @@ class AndroidKeystoreVault(
                 val dek = decrypt(SecretKeySpec(recoveryKeyBytes, "AES"), envelope.recoveryNonce,
                     envelope.recoveryWrappedDek, aad(envelope.id, "recovery-wrap"))
                 try {
-                    val local = getOrCreateDeviceKey(envelope.id)
-                    val wrapped = encrypt(local, dek, aad(envelope.id, "device-wrap"))
-                    return Envelope(envelope.id, envelope.salt, wrapped.first, wrapped.second,
+                    val freshDeviceKeyId = randomBytes(16)
+                    val local = getOrCreateDeviceKey(envelope.id, freshDeviceKeyId)
+                    val wrapped = encrypt(local, dek, aad(envelope.id, "device-wrap", freshDeviceKeyId.toHex()))
+                    return Envelope(envelope.id, envelope.salt, freshDeviceKeyId, wrapped.first, wrapped.second,
                         envelope.recoveryNonce, envelope.recoveryWrappedDek).encode()
                 } finally { dek.fill(0) }
             } finally { recoveryKeyBytes.fill(0) }
@@ -113,17 +115,20 @@ class AndroidKeystoreVault(
     fun deleteLocalCustody(vaultId: String) {
         require(vaultId.matches(Regex("[a-f0-9]{64}")))
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        store.deleteEntry(alias(vaultId))
+        val prefix = aliasPrefix(vaultId)
+        store.aliases().toList().filter { it.startsWith(prefix) }.forEach(store::deleteEntry)
     }
 
     private fun unwrapDeviceDek(e: Envelope): ByteArray =
-        decrypt(getOrCreateDeviceKey(e.id), e.deviceNonce, e.deviceWrappedDek, aad(e.id, "device-wrap"))
+        decrypt(getOrCreateDeviceKey(e.id, e.deviceKeyId), e.deviceNonce, e.deviceWrappedDek,
+            aad(e.id, "device-wrap", e.deviceKeyId.toHex()))
 
-    private fun getOrCreateDeviceKey(id: String): SecretKey {
+    private fun getOrCreateDeviceKey(id: String, deviceKeyId: ByteArray): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (store.getKey(alias(id), null) as? SecretKey)?.let { return it }
+        val keyAlias = alias(id, deviceKeyId)
+        (store.getKey(keyAlias, null) as? SecretKey)?.let { return it }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        generator.init(KeyGenParameterSpec.Builder(alias(id),
+        generator.init(KeyGenParameterSpec.Builder(keyAlias,
             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setKeySize(256)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -134,13 +139,13 @@ class AndroidKeystoreVault(
     }
 
     private data class Envelope(
-        val id: String, val salt: ByteArray, val deviceNonce: ByteArray,
+        val id: String, val salt: ByteArray, val deviceKeyId: ByteArray, val deviceNonce: ByteArray,
         val deviceWrappedDek: ByteArray, val recoveryNonce: ByteArray, val recoveryWrappedDek: ByteArray
     ) {
         fun encode(): ByteArray = ByteArrayOutputStream().also { bytes ->
             DataOutputStream(bytes).use { out ->
                 out.write(MAGIC); out.writeInt(VERSION); out.write(id.toByteArray(Charsets.US_ASCII))
-                out.write(salt); out.write(deviceNonce); out.writeInt(deviceWrappedDek.size); out.write(deviceWrappedDek)
+                out.write(salt); out.write(deviceKeyId); out.write(deviceNonce); out.writeInt(deviceWrappedDek.size); out.write(deviceWrappedDek)
                 out.write(recoveryNonce); out.writeInt(recoveryWrappedDek.size); out.write(recoveryWrappedDek)
             }
         }.toByteArray()
@@ -155,6 +160,7 @@ class AndroidKeystoreVault(
                 val id = ByteArray(64).also(input::readFully).toString(Charsets.US_ASCII)
                 require(id.matches(Regex("[a-f0-9]{64}"))) { "Invalid vault identifier" }
                 val salt = ByteArray(16).also(input::readFully)
+                val deviceKeyId = ByteArray(16).also(input::readFully)
                 val deviceNonce = ByteArray(NONCE_BYTES).also(input::readFully)
                 val deviceSize = input.readInt()
                 require(deviceSize == WRAPPED_DEK_BYTES) { "Invalid device wrap length" }
@@ -164,7 +170,7 @@ class AndroidKeystoreVault(
                 require(recoverySize == WRAPPED_DEK_BYTES) { "Invalid recovery wrap length" }
                 val recoveryWrap = ByteArray(recoverySize).also(input::readFully)
                 require(input.available() == 0) { "Trailing envelope data" }
-                return Envelope(id, salt, deviceNonce, deviceWrap, recoveryNonce, recoveryWrap)
+                return Envelope(id, salt, deviceKeyId, deviceNonce, deviceWrap, recoveryNonce, recoveryWrap)
             }
         }
     }
@@ -196,10 +202,11 @@ class AndroidKeystoreVault(
         } finally { prk.fill(0) }
     }
 
-    private fun aad(id: String, purpose: String, recordId: String = "-") =
-        "AEGIS-PERSONAL-VAULT|v1|AES-256-GCM|$id|$purpose|$recordId".toByteArray(Charsets.UTF_8)
+    private fun aad(id: String, purpose: String, binding: String = "-") =
+        "AEGIS-PERSONAL-VAULT|v1|AES-256-GCM|$id|$purpose|$binding".toByteArray(Charsets.UTF_8)
 
-    private fun alias(id: String) = "aegis.personal.vault.$installationNamespace.$id"
+    private fun aliasPrefix(id: String) = "aegis.personal.vault.$installationNamespace.$id."
+    private fun alias(id: String, deviceKeyId: ByteArray) = aliasPrefix(id) + deviceKeyId.toHex()
     private fun requireRecordId(value: String) {
         require(value.matches(Regex("[a-f0-9]{64}"))) { "Record ID must be an opaque 256-bit lowercase hex identifier" }
     }
@@ -213,7 +220,7 @@ class AndroidKeystoreVault(
         private const val NONCE_BYTES = 12
         private const val TAG_BYTES = 16
         private const val WRAPPED_DEK_BYTES = 48
-        private const val MIN_ENVELOPE_BYTES = 8 + 4 + 64 + 16 + 12 + 4 + 48 + 12 + 4 + 48
+        private const val MIN_ENVELOPE_BYTES = 8 + 4 + 64 + 16 + 16 + 12 + 4 + 48 + 12 + 4 + 48
         private const val MAX_ENVELOPE_BYTES = MIN_ENVELOPE_BYTES
         private const val DEFAULT_TEST_NAMESPACE = "00000000000000000000000000000000"
         private const val DEFAULT_RECORD_ID = "0000000000000000000000000000000000000000000000000000000000000000"
