@@ -1,7 +1,7 @@
 # AEGIS ONE — On-device Malware Engine Design Gate
 
 **Workstream:** A3.26.1 — Maintained malware signatures and authenticated updates  
-**Status:** PROPOSED DESIGN — NOT APPROVED FOR ENGINE INTEGRATION OR SIGNATURE DISTRIBUTION  
+**Status:** APPROVED FOR A3 ENGINE EVALUATION AND BOUNDED IMPLEMENTATION — 2026-11-30  
 **Scope:** Android consumer-mode; user-selected files and APKs only.
 
 ## 1. Current capability boundary
@@ -70,7 +70,11 @@ The signing private key must remain outside the Android app and repository. Publ
 - Verify attribution and license manifest in SBOM/release notices.
 - Independently review native/JNI memory safety and trust-root/update design.
 
-## 7. Decision required
+## 7. Approval record and remaining trust decisions
+
+The user approved the YARA-compatible engine evaluation direction, signed-pack architecture and bounded SAF-selected-file scanning scope on 2026-11-30. This authorizes A3 feasibility evaluation and implementation of the scanner boundary, typed result model, pack parser and verification tests. It does not authorize embedding an unreviewed signing key, distributing third-party rules without explicit licenses, or activating a production update channel. Exact rule sources, redistribution notices, signing-key custody/rotation/revocation and final resource limits must be recorded before a production signature pack is trusted.
+
+## 8. Verification
 
 Before engine integration:
 1. Approve evaluation of YARA/YARA-X BSD-3-Clause engine candidates.
