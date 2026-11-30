@@ -29,6 +29,9 @@ class AndroidVaultStoreTest {
             val created = source.createVault()
             sourceVaultId = created.vaultId
             source.putRecord(created.vaultId, recordId, plaintext)
+            val reopenedSource = AndroidVaultStore(context, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", sourceDirectory)
+            assertArrayEquals("Encrypted records must survive reopening the persistent store",
+                plaintext, reopenedSource.getRecord(created.vaultId, recordId))
 
             val exported = source.exportCiphertextOnly(created.vaultId)
             val exportText = exported.toString(Charsets.ISO_8859_1)
