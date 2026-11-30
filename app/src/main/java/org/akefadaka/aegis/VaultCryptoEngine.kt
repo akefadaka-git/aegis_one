@@ -1,6 +1,5 @@
 package org.akefadaka.aegis
 
-import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.UUID
 import javax.crypto.Cipher
