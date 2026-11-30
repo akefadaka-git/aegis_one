@@ -119,7 +119,8 @@ class AegisAppShell(context: Context, private val navigate: (AegisDestination) -
             AegisDestination.ABOUT -> "ⓘ"
         }
         return TextView(context).apply {
-            text = if (tablet) glyph + "   " + destination.shortLabel else glyph + "\\n" + destination.shortLabel
+            text = if (tablet) glyph + "   " + destination.shortLabel else glyph + "
+" + destination.shortLabel
             textSize = if (tablet) 12f else 10f
             gravity = Gravity.CENTER
             setTextColor(AegisDesign.secondaryText)
