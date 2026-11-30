@@ -16,6 +16,7 @@ enum class AegisDestination(val title: String, val shortLabel: String) {
     APP_SECURITY("App security", "Apps"),
     SPAM_PROTECTION("Spam & phishing protection", "Spam"),
     SYSTEM("System security", "System"),
+    NETWORK_SECURITY("Network security", "Network"),
     ANTI_THEFT("Anti-theft", "Alarm"),
     HISTORY("Security history", "History"),
     PRIVACY("Privacy review", "Privacy"),
@@ -113,6 +114,7 @@ class AegisAppShell(context: Context, private val navigate: (AegisDestination) -
             AegisDestination.APP_SECURITY -> "▦"
             AegisDestination.SPAM_PROTECTION -> "✉"
             AegisDestination.SYSTEM -> "◉"
+            AegisDestination.NETWORK_SECURITY -> "⌁"
             AegisDestination.ANTI_THEFT -> "◈"
             AegisDestination.HISTORY -> "◷"
             AegisDestination.PRIVACY -> "◌"
