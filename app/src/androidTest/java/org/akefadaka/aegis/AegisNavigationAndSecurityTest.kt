@@ -118,6 +118,8 @@ class AegisNavigationAndSecurityTest {
         val report = findText(current, "Android API")
         assertNotNull("System check did not render Android API/security patch information", report)
         assertTrue(report!!.text.toString().contains("security patch"))
+        assertNotNull("Play Protect status limitation must be explicit",
+            findText(current, "STATUS NOT EXPOSED TO THIRD-PARTY APPS"))
     }
 
     @Test
@@ -222,6 +224,7 @@ class AegisNavigationAndSecurityTest {
         val network = screen(org.akefadaka.aegis.ui.AegisDestination.NETWORK_SECURITY)
         assertNotNull(findView(network) { it is TextView && it.text?.toString()?.contains("LIVE NETWORK POSTURE") == true })
         assertNotNull(findView(network) { it is TextView && it.text?.toString() == "Open Android VPN settings" })
+        assertNotNull(findView(network) { it is TextView && it.text?.toString() == "Refresh network status" })
 
         val vault = screen(org.akefadaka.aegis.ui.AegisDestination.ENCRYPTION)
         assertNotNull(findView(vault) { it is TextView && it.text?.toString() == "Create encrypted vault" })
@@ -230,6 +233,7 @@ class AegisNavigationAndSecurityTest {
         val antiTheft = screen(org.akefadaka.aegis.ui.AegisDestination.ANTI_THEFT)
         assertNotNull(findView(antiTheft) { it is TextView && it.text?.toString() == "Enable user-approved device lock" })
         assertNotNull(findView(antiTheft) { it is TextView && it.text?.toString() == "Lock device now" })
+        assertNotNull(findView(antiTheft) { it is TextView && it.text?.toString() == "DEVICE LOCK NOT AUTHORIZED" })
     }
 
     @Test
