@@ -154,6 +154,59 @@ class AegisNavigationAndSecurityTest {
         assertTrue("Activity unexpectedly closed after alarm stop", !current.isFinishing)
     }
 
+    @Test
+    fun networkPrivacyVaultAndAntiTheftScreensExposeImplementedControls() {
+        val context = instrumentation.targetContext
+        val callbacks = mapOf<String, () -> Unit>()
+        fun screen(destination: org.akefadaka.aegis.ui.AegisDestination) =
+            org.akefadaka.aegis.ui.AegisScreens.create(
+                c = context,
+                d = destination,
+                onSystem = {},
+                onChoose = {},
+                onApps = {},
+                onAlarm = {},
+                onStop = {},
+                onSettings = {},
+                onNavigate = {},
+                onEnableDeviceAdmin = {},
+                onLockDevice = {},
+                deviceAdminActive = false
+            ).view
+
+        val network = screen(org.akefadaka.aegis.ui.AegisDestination.NETWORK_SECURITY)
+        assertNotNull(findView(network) { it is TextView && it.text?.toString()?.contains("LIVE NETWORK POSTURE") == true })
+        assertNotNull(findView(network) { it is TextView && it.text?.toString() == "Open Android VPN settings" })
+
+        val vault = screen(org.akefadaka.aegis.ui.AegisDestination.ENCRYPTION)
+        assertNotNull(findView(vault) { it is TextView && it.text?.toString() == "Create encrypted vault" })
+        assertNotNull(findView(vault) { it is TextView && it.text?.toString() == "Recover with my recovery code" })
+
+        val antiTheft = screen(org.akefadaka.aegis.ui.AegisDestination.ANTI_THEFT)
+        assertNotNull(findView(antiTheft) { it is TextView && it.text?.toString() == "Enable user-approved device lock" })
+        assertNotNull(findView(antiTheft) { it is TextView && it.text?.toString() == "Lock device now" })
+    }
+
+    @Test
+    fun privacyScreenShowsSpecialAccessAndLeastPrivilegeControls() {
+        val screen = org.akefadaka.aegis.ui.AegisScreens.create(
+            c = instrumentation.targetContext,
+            d = org.akefadaka.aegis.ui.AegisDestination.PRIVACY,
+            onSystem = {},
+            onChoose = {},
+            onApps = {},
+            onAlarm = {},
+            onStop = {},
+            onSettings = {},
+            onNavigate = {},
+            onEnableDeviceAdmin = {},
+            onLockDevice = {},
+            deviceAdminActive = false
+        ).view
+        assertNotNull(findView(screen) { it is TextView && it.text?.toString()?.contains("AEGIS ONE PRIVACY ACCESS") == true })
+        assertNotNull(findView(screen) { it is TextView && it.text?.toString() == "Manage usage access" })
+    }
+
     private fun clickText(root: Activity, exactText: String) {
         val target = findView(root.window.decorView) {
             it is TextView && it.text?.toString() == exactText
