@@ -133,9 +133,10 @@ class AndroidVaultStore(
     private fun encode(state: State): ByteArray {
         require(state.records.size <= MAX_RECORDS) { "Too many vault records" }
         envelopeVaultId(state.envelope)
-        val estimatedSize = HEADER_BYTES + state.records.entries.sumOf { ID_BYTES + 4 + it.value.size }
-        require(estimatedSize <= MAX_CONTAINER_BYTES) { "Vault container exceeds size limit" }
-        val output = ByteArrayOutputStream(estimatedSize)
+        val estimatedSize = HEADER_BYTES.toLong() +
+            state.records.entries.sumOf { ID_BYTES.toLong() + 4L + it.value.size.toLong() }
+        require(estimatedSize <= MAX_CONTAINER_BYTES.toLong()) { "Vault container exceeds size limit" }
+        val output = ByteArrayOutputStream(estimatedSize.toInt())
         DataOutputStream(output).use { out ->
             out.write(MAGIC)
             out.writeInt(VERSION)
