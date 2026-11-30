@@ -479,12 +479,12 @@ class MainActivity : Activity() {
                     }
                 }
                 result.onSuccess { apps ->
-                    appStatus.text = "INVENTORY READY • " + apps.size + " VISIBLE APPS"
+                    appStatus.text = "APP REVIEW COMPLETE • " + apps.size + " VISIBLE APPS"
                     appStatus.setTextColor(Color.rgb(83, 211, 232))
                     appResults.text = if (apps.isEmpty()) {
-                        "No launcher-visible third-party apps were returned by Android."
+                        "Launcher-visible apps reviewed: 0. Android returned no launcher-visible third-party apps; this is not a malware detection result."
                     } else {
-                        "Showing " + apps.size + " launcher-visible apps. Select an app to inspect declared permissions and review indicators."
+                        "Launcher-visible apps reviewed: " + apps.size + ". Inventory metadata only; not malware detections. Select an app to inspect declared permissions and review indicators."
                     }
                     apps.forEach { app ->
                         val row = LinearLayout(this).apply {
@@ -554,7 +554,7 @@ class MainActivity : Activity() {
                         parent?.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
                     }
                 }.onFailure { error ->
-                    appStatus.text = "APP INVENTORY UNAVAILABLE"
+                    appStatus.text = "REVIEW UNAVAILABLE"
                     appStatus.setTextColor(Color.rgb(255, 154, 126))
                     appResults.text = "Android could not provide the visible app inventory: " +
                         (error.message ?: error.javaClass.simpleName)
