@@ -87,7 +87,8 @@ class MainActivity : Activity() {
                 ::runSystemCheck, ::chooseFile, ::reviewApps,
                 ::startAlarm, ::stopAlarm, ::openSecuritySettings,
                 { next -> navigateTo(next) },
-                ::enableDeviceLock, ::lockDeviceNow, isDeviceLockAuthorized()
+                ::enableDeviceLock, ::lockDeviceNow,
+                ::chooseVaultExport, ::chooseVaultImport, isDeviceLockAuthorized()
             )
 
             when (destination) {
@@ -301,8 +302,20 @@ class MainActivity : Activity() {
     @Deprecated("Legacy activity result is retained to avoid adding a new dependency.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_FILE || resultCode != RESULT_OK) return
+        if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
+        when (requestCode) {
+            REQUEST_VAULT_EXPORT -> {
+                exportVault(uri)
+                return
+            }
+            REQUEST_VAULT_IMPORT -> {
+                importVault(uri)
+                return
+            }
+            REQUEST_FILE -> Unit
+            else -> return
+        }
         fileResults.text = ""
         scanProgress.visibility = android.view.View.VISIBLE
         scanStatus.text = "SCANNING SELECTED FILE • LOCAL INSPECTION IN PROGRESS"
@@ -355,6 +368,87 @@ class MainActivity : Activity() {
                 fileResults.text = resultText
             }
         }.start()
+    }
+
+    private fun chooseVaultExport() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/octet-stream"
+            putExtra(Intent.EXTRA_TITLE, "aegis-personal-vault.agv")
+        }
+        runCatching { startActivityForResult(intent, REQUEST_VAULT_EXPORT) }
+            .onFailure { android.widget.Toast.makeText(this, "Could not open encrypted export destination.", android.widget.Toast.LENGTH_LONG).show() }
+    }
+
+    private fun chooseVaultImport() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/octet-stream"
+        }
+        runCatching { startActivityForResult(intent, REQUEST_VAULT_IMPORT) }
+            .onFailure { android.widget.Toast.makeText(this, "Could not open encrypted vault picker.", android.widget.Toast.LENGTH_LONG).show() }
+    }
+
+    private fun exportVault(uri: Uri) {
+        val store = AndroidPersonalVaultStore(this)
+        val bytes = runCatching { store.exportEncrypted() }.getOrElse {
+            android.widget.Toast.makeText(this, it.message ?: "Vault export failed.", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            contentResolver.openOutputStream(uri, "w")?.use { it.write(bytes) }
+                ?: error("Android could not open the selected export destination.")
+            android.widget.Toast.makeText(this, "Encrypted vault exported. Keep the recovery code separate.", android.widget.Toast.LENGTH_LONG).show()
+        } catch (error: Throwable) {
+            android.widget.Toast.makeText(this, error.message ?: "Vault export failed.", android.widget.Toast.LENGTH_LONG).show()
+        } finally {
+            bytes.fill(0)
+        }
+    }
+
+    private fun importVault(uri: Uri) {
+        val encrypted = runCatching {
+            val output = java.io.ByteArrayOutputStream()
+            contentResolver.openInputStream(uri)?.use { input ->
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= 10 * 1024 * 1024 + 64 * 1024) { "Encrypted vault file exceeds the import limit." }
+                    output.write(buffer, 0, count)
+                }
+            } ?: error("Android could not open the selected encrypted vault.")
+            output.toByteArray()
+        }.getOrElse {
+            android.widget.Toast.makeText(this, it.message ?: "Vault import failed.", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        val codeInput = android.widget.EditText(this).apply {
+            hint = "64-character recovery code"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("RECOVER ENCRYPTED VAULT")
+            .setMessage("Enter the recovery code you saved when creating this vault. The encrypted file stays on this device; no upload occurs.")
+            .setView(codeInput)
+            .setNegativeButton("Cancel") { _, _ -> encrypted.fill(0) }
+            .setPositiveButton("Import and recover") { _, _ ->
+                try {
+                    AndroidPersonalVaultStore(this).importEncrypted(
+                        encrypted, codeInput.text?.toString().orEmpty()
+                    )
+                    android.widget.Toast.makeText(this, "Vault imported and recovered. Open Encryption & Vault, then unlock it.", android.widget.Toast.LENGTH_LONG).show()
+                } catch (error: Throwable) {
+                    android.widget.Toast.makeText(this, error.message ?: "Vault recovery failed.", android.widget.Toast.LENGTH_LONG).show()
+                } finally {
+                    encrypted.fill(0)
+                    codeInput.text?.clear()
+                }
+            }
+            .setOnCancelListener { encrypted.fill(0) }
+            .show()
     }
 
     private fun displayName(uri: Uri): String {
@@ -641,5 +735,7 @@ class MainActivity : Activity() {
 
     private companion object {
         const val REQUEST_FILE = 4107
+        const val REQUEST_VAULT_EXPORT = 4108
+        const val REQUEST_VAULT_IMPORT = 4109
     }
 }
