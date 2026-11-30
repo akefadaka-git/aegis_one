@@ -48,7 +48,7 @@ class AndroidKeystoreVaultTest {
     @Test fun malformedVersionAndEnvelopeTamperingAreRejected() {
         val created = vault.create()
         try {
-            val version = created.envelope.copyOf().also { it[11] = 2 }
+            val version = created.envelope.copyOf().also { it[11] = 3 }
             assertThrows(IllegalArgumentException::class.java) { vault.encryptPayload(version, byteArrayOf(1)) }
             val damaged = created.envelope.copyOf().also { it[created.envelope.lastIndex] = 0 }
             assertThrows(Exception::class.java) { vault.recoverAndRewrap(damaged, created.recoveryCode) }
