@@ -325,10 +325,20 @@ class MainActivity : Activity() {
     private fun reviewApps() {
         appResults.text = ""
         appProgress.visibility = android.view.View.VISIBLE
-        appStatus.text = "REVIEWING VISIBLE APP METADATA…"
+        appStatus.text = "READING VISIBLE APP INVENTORY…"
         appStatus.setTextColor(Color.rgb(83, 211, 232))
+
+        data class ReviewedApp(
+            val info: PackageInfo,
+            val label: String,
+            val packageName: String,
+            val version: String,
+            val permissionLines: List<String>,
+            val indicators: List<String>
+        )
+
         Thread {
-            val report = runCatching {
+            val result = runCatching {
                 val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     packageManager.queryIntentActivities(launcher, PackageManager.ResolveInfoFlags.of(0L))
@@ -336,8 +346,8 @@ class MainActivity : Activity() {
                     @Suppress("DEPRECATION")
                     packageManager.queryIntentActivities(launcher, 0)
                 }
-                val packages = resolved.mapNotNull { it.activityInfo?.packageName }
-                    .distinct().filter { it != packageName }.sorted()
+                val visiblePackages = resolved.mapNotNull { it.activityInfo?.packageName }
+                    .distinct().filter { it != packageName }.toSet()
                 val flags = PackageManager.GET_PERMISSIONS or PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS
                 val installed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     packageManager.getInstalledPackages(PackageManager.PackageInfoFlags.of(flags.toLong()))
@@ -345,46 +355,107 @@ class MainActivity : Activity() {
                     @Suppress("DEPRECATION")
                     packageManager.getInstalledPackages(flags)
                 }
-                val launcherPackages = packages.toSet()
-                val reviewedPackages = installed.filter { it.packageName in launcherPackages }
-                val findings = mutableListOf<String>()
-                val reviewed = reviewedPackages.size
 
-                for (info in reviewedPackages) {
+                installed.filter { it.packageName in visiblePackages }.mapNotNull { info ->
+                    val appInfo = info.applicationInfo ?: return@mapNotNull null
                     val pkg = info.packageName
-                    val requested = info.requestedPermissions?.toSet().orEmpty()
+                    val label = runCatching { packageManager.getApplicationLabel(appInfo).toString() }.getOrDefault(pkg)
+                    val requested = info.requestedPermissions.orEmpty()
+                    val permissionFlags = info.requestedPermissionsFlags.orEmpty()
+                    val permissionLines = requested.mapIndexed { index, permission ->
+                        val granted = (permissionFlags.getOrNull(index) ?: 0)
+                            .and(PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0
+                        val shortName = permission.substringAfterLast('.').replace('_', ' ').lowercase()
+                        shortName + " — " + if (granted) "granted" else "not granted"
+                    }.sorted()
+                    val requestedSet = requested.toSet()
                     val indicators = mutableListOf<String>()
-                    if ("android.permission.REQUEST_INSTALL_PACKAGES" in requested) indicators += "package-install request"
-                    if ("android.permission.SYSTEM_ALERT_WINDOW" in requested) indicators += "overlay"
-                    if ("android.permission.READ_SMS" in requested || "android.permission.RECEIVE_SMS" in requested) indicators += "SMS access"
-                    if ("android.permission.RECORD_AUDIO" in requested) indicators += "microphone"
-                    if ("android.permission.CAMERA" in requested) indicators += "camera"
-                    if ("android.permission.ACCESS_FINE_LOCATION" in requested) indicators += "precise location"
-                    if ("android.permission.READ_CONTACTS" in requested) indicators += "contacts"
-                    if (info.services.orEmpty().any { it.permission == "android.permission.BIND_ACCESSIBILITY_SERVICE" }) indicators += "accessibility service"
-                    if (info.receivers.orEmpty().any { it.permission == "android.permission.BIND_DEVICE_ADMIN" }) indicators += "device-admin receiver"
-                    if (indicators.isNotEmpty()) {
-                        val label = runCatching {
-                            info.applicationInfo?.let { packageManager.getApplicationLabel(it).toString() } ?: pkg
-                        }.getOrDefault(pkg)
-                        findings += "• ${label}: ${indicators.joinToString(", ")}"
-                    }
-                }
+                    if ("android.permission.REQUEST_INSTALL_PACKAGES" in requestedSet) indicators += "Can request package installation"
+                    if ("android.permission.SYSTEM_ALERT_WINDOW" in requestedSet) indicators += "Requests overlay capability"
+                    if ("android.permission.READ_SMS" in requestedSet || "android.permission.RECEIVE_SMS" in requestedSet) indicators += "Requests SMS access"
+                    if ("android.permission.RECORD_AUDIO" in requestedSet) indicators += "Requests microphone access"
+                    if ("android.permission.CAMERA" in requestedSet) indicators += "Requests camera access"
+                    if ("android.permission.ACCESS_FINE_LOCATION" in requestedSet || "android.permission.ACCESS_COARSE_LOCATION" in requestedSet) indicators += "Requests location access"
+                    if ("android.permission.READ_CONTACTS" in requestedSet) indicators += "Requests contacts access"
+                    if (info.services.orEmpty().any { it.permission == "android.permission.BIND_ACCESSIBILITY_SERVICE" }) indicators += "Declares an accessibility service"
+                    if (info.receivers.orEmpty().any { it.permission == "android.permission.BIND_DEVICE_ADMIN" }) indicators += "Declares a device-admin receiver"
+                    ReviewedApp(info, label, pkg, info.versionName ?: "Version unavailable", permissionLines, indicators)
+                }.sortedBy { it.label.lowercase() }
+            }
 
-                buildString {
-                    appendLine("Launcher-visible apps reviewed: ${reviewed}")
-                    appendLine("Apps with review indicators: ${findings.size}")
-                    if (findings.isEmpty()) appendLine("No configured indicators were found in the visible app metadata.")
-                    else findings.take(20).forEach { appendLine(it) }
-                    if (findings.size > 20) appendLine("…and ${findings.size - 20} more.")
-                    append("These are permission/service declarations, not malware detections. Android may hide other installed packages from this app.")
-                }
-            }.getOrElse { "APP REVIEW UNAVAILABLE\n${it.message ?: it.javaClass.simpleName}" }
             runOnUiThread {
                 appProgress.visibility = android.view.View.GONE
-                appStatus.text = if (report.startsWith("APP REVIEW UNAVAILABLE")) "REVIEW UNAVAILABLE" else "APP REVIEW COMPLETE • DECLARATION INDICATORS ONLY"
-                appStatus.setTextColor(if (report.startsWith("APP REVIEW UNAVAILABLE")) Color.rgb(255, 154, 126) else Color.rgb(83, 211, 232))
-                appResults.text = report
+                val parent = appResults.parent as? LinearLayout
+                if (parent != null) {
+                    for (index in parent.childCount - 1 downTo 0) {
+                        if (parent.getChildAt(index).tag == "aegis_app_row") parent.removeViewAt(index)
+                    }
+                }
+                result.onSuccess { apps ->
+                    appStatus.text = "INVENTORY READY • " + apps.size + " VISIBLE APPS"
+                    appStatus.setTextColor(Color.rgb(83, 211, 232))
+                    appResults.text = if (apps.isEmpty()) {
+                        "No launcher-visible third-party apps were returned by Android."
+                    } else {
+                        "Showing " + apps.size + " launcher-visible apps. Select an app to inspect declared permissions and review indicators."
+                    }
+                    apps.forEach { app ->
+                        val row = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            setPadding(dp(10), dp(10), dp(10), dp(10))
+                            background = GradientDrawable().apply {
+                                setColor(Color.rgb(20, 37, 56))
+                                cornerRadius = dp(13).toFloat()
+                                setStroke(dp(1), Color.rgb(45, 72, 96))
+                            }
+                            tag = "aegis_app_row"
+                            isClickable = true
+                            isFocusable = true
+                        }
+                        val icon = ImageView(this).apply {
+                            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) }
+                            scaleType = ImageView.ScaleType.FIT_CENTER
+                            setImageDrawable(runCatching { packageManager.getApplicationIcon(app.info.applicationInfo!!) }.getOrNull())
+                            contentDescription = app.label + " app icon"
+                        }
+                        val details = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            addView(text(app.label, 14f, Color.WHITE, true))
+                            addView(text(app.packageName, 10f, Color.rgb(145, 166, 190), false))
+                            addView(text(app.version, 10f, Color.rgb(113, 205, 239), false))
+                        }
+                        row.addView(icon)
+                        row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+                        row.setOnClickListener {
+                            val permissions = if (app.permissionLines.isEmpty()) "No requested permissions were returned."
+                                else app.permissionLines.joinToString("\n")
+                            val indicators = if (app.indicators.isEmpty()) "No configured review indicators found."
+                                else app.indicators.joinToString("\n")
+                            val message = buildString {
+                                appendLine("Package: " + app.packageName)
+                                appendLine("Version: " + app.version)
+                                appendLine()
+                                appendLine("DECLARED PERMISSIONS")
+                                appendLine(permissions)
+                                appendLine()
+                                appendLine("REVIEW INDICATORS")
+                                appendLine(indicators)
+                                appendLine()
+                                append("Declarations are not proof of misuse or malware. Android may restrict which installed packages this app can see.")
+                            }
+                            android.app.AlertDialog.Builder(this@MainActivity)
+                                .setTitle(app.label).setMessage(message)
+                                .setPositiveButton("Close", null).show()
+                        }
+                        parent?.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+                    }
+                }.onFailure { error ->
+                    appStatus.text = "APP INVENTORY UNAVAILABLE"
+                    appStatus.setTextColor(Color.rgb(255, 154, 126))
+                    appResults.text = "Android could not provide the visible app inventory: " +
+                        (error.message ?: error.javaClass.simpleName)
+                }
             }
         }.start()
     }
