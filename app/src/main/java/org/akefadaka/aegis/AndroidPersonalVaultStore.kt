@@ -82,12 +82,14 @@ class AndroidPersonalVaultStore(context: Context, directory: File = context.file
     @Synchronized
     fun importEncrypted(encryptedFile: ByteArray, recoveryCode: String) {
         require(encryptedFile.size in 1..MAX_ENVELOPE_BYTES) { "Invalid encrypted vault export size." }
+        val previousId = if (file.isFile) runCatching { load().id }.getOrNull() else null
         val imported = VaultEnvelopeCodec.decode(encryptedFile)
         val (updated, plaintext) = VaultCryptoEngine.recover(imported, recoveryCode, protector)
         try {
             save(updated)
+            if (previousId != null && previousId != imported.id) protector.delete(previousId)
         } catch (error: Throwable) {
-            protector.delete(imported.id)
+            if (previousId != imported.id) protector.delete(imported.id)
             throw error
         } finally {
             plaintext.fill(0)
