@@ -42,6 +42,8 @@ object AegisComponents {
 
     fun button(c: Context, label: String, action: () -> Unit) = Button(c).apply {
         text = label
+        contentDescription = label
+        isFocusable = true
         isAllCaps = false
         textSize = 14f
         minHeight = AegisDesign.dp(c, 48)
