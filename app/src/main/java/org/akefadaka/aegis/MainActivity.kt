@@ -8,7 +8,6 @@ import android.app.Activity
 import android.app.admin.DevicePolicyManager
 import android.app.KeyguardManager
 import android.content.Context
-import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
@@ -47,7 +46,6 @@ class MainActivity : Activity() {
     private lateinit var appProgress: ProgressBar
     private lateinit var appStatus: TextView
     private var callRoleStatus: TextView? = null
-    private var deviceAdminStatus: TextView? = null
     private var alarm: ToneGenerator? = null
     private lateinit var appShell: AegisAppShell
     private val screenViews = mutableMapOf<AegisDestination, android.view.View>()
@@ -76,11 +74,6 @@ class MainActivity : Activity() {
                 }
             }
         }
-        deviceAdminStatus?.let { status ->
-            val active = isDeviceLockAuthorized()
-            status.text = if (active) "DEVICE LOCK AUTHORIZED" else "DEVICE LOCK NOT AUTHORIZED"
-            status.setTextColor(if (active) org.akefadaka.aegis.ui.AegisDesign.success else org.akefadaka.aegis.ui.AegisDesign.warning)
-        }
     }
 
     private fun buildInterface() {
@@ -94,8 +87,6 @@ class MainActivity : Activity() {
                 ::runSystemCheck, ::chooseFile, ::reviewApps,
                 ::startAlarm, ::stopAlarm, ::openSecuritySettings,
                 { next -> navigateTo(next) },
-                ::enableDeviceLock, ::lockDeviceNow,
-                ::chooseVaultExport, ::chooseVaultImport, isDeviceLockAuthorized()
             )
 
             when (destination) {
@@ -112,7 +103,6 @@ class MainActivity : Activity() {
                     appStatus = screen.appStatus!!
                 }
                 AegisDestination.SPAM_PROTECTION -> callRoleStatus = screen.callRoleStatus
-                AegisDestination.ANTI_THEFT -> deviceAdminStatus = screen.deviceAdminStatus
                 else -> Unit
             }
 
@@ -312,18 +302,7 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
-        when (requestCode) {
-            REQUEST_VAULT_EXPORT -> {
-                exportVault(uri)
-                return
-            }
-            REQUEST_VAULT_IMPORT -> {
-                importVault(uri)
-                return
-            }
-            REQUEST_FILE -> Unit
-            else -> return
-        }
+        if (requestCode != REQUEST_FILE) return
         fileResults.text = ""
         scanProgress.visibility = android.view.View.VISIBLE
         scanStatus.text = "SCANNING SELECTED FILE • LOCAL INSPECTION IN PROGRESS"
@@ -378,87 +357,6 @@ class MainActivity : Activity() {
                 fileResults.text = resultText
             }
         }.start()
-    }
-
-    private fun chooseVaultExport() {
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "application/octet-stream"
-            putExtra(Intent.EXTRA_TITLE, "aegis-personal-vault.agv")
-        }
-        runCatching { startActivityForResult(intent, REQUEST_VAULT_EXPORT) }
-            .onFailure { android.widget.Toast.makeText(this, "Could not open encrypted export destination.", android.widget.Toast.LENGTH_LONG).show() }
-    }
-
-    private fun chooseVaultImport() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "application/octet-stream"
-        }
-        runCatching { startActivityForResult(intent, REQUEST_VAULT_IMPORT) }
-            .onFailure { android.widget.Toast.makeText(this, "Could not open encrypted vault picker.", android.widget.Toast.LENGTH_LONG).show() }
-    }
-
-    private fun exportVault(uri: Uri) {
-        val store = AndroidPersonalVaultStore(this)
-        val bytes = runCatching { store.exportEncrypted() }.getOrElse {
-            android.widget.Toast.makeText(this, it.message ?: "Vault export failed.", android.widget.Toast.LENGTH_LONG).show()
-            return
-        }
-        try {
-            contentResolver.openOutputStream(uri, "w")?.use { it.write(bytes) }
-                ?: error("Android could not open the selected export destination.")
-            android.widget.Toast.makeText(this, "Encrypted vault exported. Keep the recovery code separate.", android.widget.Toast.LENGTH_LONG).show()
-        } catch (error: Throwable) {
-            android.widget.Toast.makeText(this, error.message ?: "Vault export failed.", android.widget.Toast.LENGTH_LONG).show()
-        } finally {
-            bytes.fill(0)
-        }
-    }
-
-    private fun importVault(uri: Uri) {
-        val encrypted = runCatching {
-            val output = java.io.ByteArrayOutputStream()
-            contentResolver.openInputStream(uri)?.use { input ->
-                val buffer = ByteArray(8192)
-                var total = 0
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    total += count
-                    require(total <= 10 * 1024 * 1024 + 64 * 1024) { "Encrypted vault file exceeds the import limit." }
-                    output.write(buffer, 0, count)
-                }
-            } ?: error("Android could not open the selected encrypted vault.")
-            output.toByteArray()
-        }.getOrElse {
-            android.widget.Toast.makeText(this, it.message ?: "Vault import failed.", android.widget.Toast.LENGTH_LONG).show()
-            return
-        }
-        val codeInput = android.widget.EditText(this).apply {
-            hint = "64-character recovery code"
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        android.app.AlertDialog.Builder(this)
-            .setTitle("RECOVER ENCRYPTED VAULT")
-            .setMessage("Enter the recovery code you saved when creating this vault. The encrypted file stays on this device; no upload occurs.")
-            .setView(codeInput)
-            .setNegativeButton("Cancel") { _, _ -> encrypted.fill(0) }
-            .setPositiveButton("Import and recover") { _, _ ->
-                try {
-                    AndroidPersonalVaultStore(this).importEncrypted(
-                        encrypted, codeInput.text?.toString().orEmpty()
-                    )
-                    android.widget.Toast.makeText(this, "Vault imported and recovered. Open Encryption & Vault, then unlock it.", android.widget.Toast.LENGTH_LONG).show()
-                } catch (error: Throwable) {
-                    android.widget.Toast.makeText(this, error.message ?: "Vault recovery failed.", android.widget.Toast.LENGTH_LONG).show()
-                } finally {
-                    encrypted.fill(0)
-                    codeInput.text?.clear()
-                }
-            }
-            .setOnCancelListener { encrypted.fill(0) }
-            .show()
     }
 
     private fun displayName(uri: Uri): String {
@@ -691,51 +589,6 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun deviceAdminComponent(): ComponentName =
-        ComponentName(this, AegisDeviceAdminReceiver::class.java)
-
-    private fun isDeviceLockAuthorized(): Boolean = runCatching {
-        val manager = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
-        manager.isAdminActive(deviceAdminComponent())
-    }.getOrDefault(false)
-
-    private fun enableDeviceLock() {
-        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-            putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, deviceAdminComponent())
-            putExtra(
-                DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                "AEGIS ONE can lock this device only when you explicitly choose Lock device now. It does not request remote wipe or password reset."
-            )
-        }
-        runCatching { startActivity(intent) }.onFailure {
-            android.app.AlertDialog.Builder(this)
-                .setTitle("Device lock authorization unavailable")
-                .setMessage(it.message ?: "Android could not open the device administrator approval screen.")
-                .setPositiveButton("OK", null)
-                .show()
-        }
-    }
-
-    private fun lockDeviceNow() {
-        val manager = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
-        if (!isDeviceLockAuthorized()) {
-            android.app.AlertDialog.Builder(this)
-                .setTitle("Authorization required")
-                .setMessage("Enable the user-approved device-lock policy first. Android will ask you to authorize it.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Review authorization") { _, _ -> enableDeviceLock() }
-                .show()
-            return
-        }
-        runCatching { manager.lockNow() }.onFailure {
-            android.app.AlertDialog.Builder(this)
-                .setTitle("Device lock failed")
-                .setMessage(it.message ?: "Android did not allow the device to be locked.")
-                .setPositiveButton("OK", null)
-                .show()
-        }
-    }
-
     override fun onDestroy() {
         stopAlarm()
         super.onDestroy()
@@ -745,7 +598,5 @@ class MainActivity : Activity() {
 
     private companion object {
         const val REQUEST_FILE = 4107
-        const val REQUEST_VAULT_EXPORT = 4108
-        const val REQUEST_VAULT_IMPORT = 4109
     }
 }
