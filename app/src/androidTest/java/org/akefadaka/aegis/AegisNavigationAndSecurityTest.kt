@@ -196,7 +196,7 @@ class AegisNavigationAndSecurityTest {
     }
 
     @Test
-    fun networkPrivacyVaultAndAntiTheftScreensExposeImplementedControls() {
+    fun networkAndFeatureGatedVaultScreensExposeApprovedControls() {
         val context = instrumentation.targetContext
         fun screen(destination: org.akefadaka.aegis.ui.AegisDestination) =
             org.akefadaka.aegis.ui.AegisScreens.create(
@@ -221,7 +221,8 @@ class AegisNavigationAndSecurityTest {
         assertTrue(findView(vault) { it is TextView && it.text?.toString() == "Create encrypted vault" } == null)
 
         val antiTheft = screen(org.akefadaka.aegis.ui.AegisDestination.ANTI_THEFT)
-
+        assertNotNull(findView(antiTheft) { it is TextView && it.text?.toString() == "Sound alarm for 10 seconds" })
+        assertNotNull(findView(antiTheft) { it is TextView && it.text?.toString() == "Stop alarm" })
     }
 
     @Test
@@ -235,8 +236,7 @@ class AegisNavigationAndSecurityTest {
             onAlarm = {},
             onStop = {},
             onSettings = {},
-            onNavigate = {},
-            deviceAdminActive = false
+            onNavigate = {}
         ).view
         assertNotNull(findView(screen) { it is TextView && it.text?.toString()?.contains("AEGIS ONE PRIVACY ACCESS") == true })
         assertNotNull(findView(screen) { it is TextView && it.text?.toString() == "Manage usage access" })
