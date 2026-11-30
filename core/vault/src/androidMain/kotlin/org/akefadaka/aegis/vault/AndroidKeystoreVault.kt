@@ -203,7 +203,7 @@ class AndroidKeystoreVault(
     }
 
     private fun aad(id: String, purpose: String, binding: String = "-") =
-        "AEGIS-PERSONAL-VAULT|v1|AES-256-GCM|$id|$purpose|$binding".toByteArray(Charsets.UTF_8)
+        "AEGIS-PERSONAL-VAULT|v2|AES-256-GCM|$id|$purpose|$binding".toByteArray(Charsets.UTF_8)
 
     private fun aliasPrefix(id: String) = "aegis.personal.vault.$installationNamespace.$id."
     private fun alias(id: String, deviceKeyId: ByteArray) = aliasPrefix(id) + deviceKeyId.toHex()
@@ -214,9 +214,9 @@ class AndroidKeystoreVault(
     private fun ByteArray.toHex() = joinToString("") { "%02x".format(it) }
 
     companion object {
-        private val MAGIC = "AGVLT001".toByteArray(Charsets.US_ASCII)
+        private val MAGIC = "AGVLT002".toByteArray(Charsets.US_ASCII)
         private val RECOVERY_INFO = "AEGIS-PERSONAL-VAULT-RECOVERY-v1".toByteArray()
-        private const val VERSION = 1
+        private const val VERSION = 2
         private const val NONCE_BYTES = 12
         private const val TAG_BYTES = 16
         private const val WRAPPED_DEK_BYTES = 48
