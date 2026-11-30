@@ -1,0 +1,83 @@
+# AEGIS ONE — On-device Malware Engine Design Gate
+
+**Workstream:** A3.26.1 — Maintained malware signatures and authenticated updates  
+**Status:** PROPOSED DESIGN — NOT APPROVED FOR ENGINE INTEGRATION OR SIGNATURE DISTRIBUTION  
+**Scope:** Android consumer-mode; user-selected files and APKs only.
+
+## 1. Current capability boundary
+
+The approved A3.26 MVP provides bounded user-selected file inspection, SHA-256, EICAR harmless test-marker recognition, basic file-signature checks and APK metadata inspection. It is not a complete antivirus engine. No-match means only that the current limited checks did not match; it never means virus-free or clean.
+
+The in-app signature matcher is a bounded extension point. Its built-in catalog contains only the harmless EICAR test marker. It does not ship a maintained malware signature corpus or authenticated updater.
+
+## 2. Proposed engine direction
+
+Evaluate a BSD-3-Clause YARA-compatible engine for on-device scanning. The engine choice is conditional on:
+- Android NDK/ABI build feasibility for the supported Android API and CPU architectures.
+- Memory, CPU, battery and scan-time measurements on the reference Samsung device.
+- Native memory-safety and fuzzing results.
+- SBOM, dependency provenance, update cadence and security advisories.
+- A documented JNI boundary that accepts a bounded file descriptor/stream and returns typed matches only.
+- No execution of scanned content and no dynamic loading of rule-supplied code.
+
+YARA's upstream project is BSD-3-Clause licensed. YARA-X is a Rust rewrite and also requires an Android/NDK feasibility proof before selection. Do not assume desktop support proves Android compatibility.
+
+## 3. License and rule provenance
+
+Do not integrate a scanner or signature source until its license and redistribution obligations are recorded.
+
+- ClamAV/libclamav is GPL-2.0; linking it may impose copyleft obligations on the distributed application. Do not integrate without an explicit product-license decision.
+- Hypatia is AGPL-3.0-or-later and uses broad permissions for its full-device/realtime design. Do not copy its implementation or permissions into the AEGIS consumer MVP without explicit license and permission review.
+- YARA engine license does not automatically license third-party YARA rules. Every rule source must have explicit, recorded terms, attribution and redistribution permission. Exclude no-license/all-rights-reserved rules.
+- Prefer original AEGIS-authored rules and rule sources with explicit permissive terms. Preserve per-rule author, source, license, rule ID, version and hash metadata.
+
+## 4. Signature-pack format and trust
+
+Proposed signed pack envelope:
+- Schema version and engine compatibility range.
+- Monotonic database version and release timestamp.
+- Rule count, per-source attribution/license manifest and SHA-256 digest.
+- Pack expiry/maximum-staleness policy.
+- Detached digital signature over canonical manifest and pack digest.
+- Pinned public verification key(s), key IDs, rotation overlap and emergency revocation procedure.
+- No unsigned fallback and no downgrade to an older accepted database.
+- Import/update must verify signature, digest, schema, limits, provenance and engine compatibility before atomic activation.
+- Corrupt, expired, unknown-key, rollback or incompatible packs remain inactive; the prior valid pack is retained.
+
+The signing private key must remain outside the Android app and repository. Public-key rotation is a separately reviewed trust-root change.
+
+## 5. Scanning boundary and result model
+
+- Scan only files the user selects through Android Storage Access Framework or app-owned files.
+- Do not request MANAGE_EXTERNAL_STORAGE, QUERY_ALL_PACKAGES, Accessibility, SMS, contacts, camera, microphone, VPN or Device Admin for this workstream.
+- No silent background filesystem traversal, real-time FileObserver, root access or system-partition scan in consumer mode.
+- Bound file size, archive depth, decompression ratio, recursion, CPU time and memory.
+- Treat encrypted archives, unsupported formats, scan-limit exhaustion and missing definitions as UNKNOWN / NOT SCANNED, never CLEAN.
+- Return typed results: MATCH, NO_MATCH_IN_CURRENT_DATABASE, DATABASE_MISSING, DATABASE_STALE, UNSUPPORTED_FORMAT, SCAN_LIMIT_REACHED, CORRUPT_INPUT, ENGINE_ERROR.
+- Show engine version, database version/time, file SHA-256, matched rule IDs and source attribution.
+- A match is an indicator requiring user review; do not automatically delete, quarantine or uninstall in this tranche.
+
+## 6. Required verification
+
+- Official EICAR harmless test file; never use live malware samples in routine CI.
+- Synthetic test fixtures for each rule and negative/near-match fixtures.
+- Fuzz file parsers, archive handling, malformed rules and signature-pack parser.
+- Verify signed-pack valid/invalid signatures, wrong key, key rotation, rollback, expiry, truncation, duplicate IDs and oversized inputs.
+- Confirm no file contents or hashes are uploaded; only the signed database pack may be downloaded.
+- Verify scans do not modify the selected source file.
+- Test all supported ABIs, API levels and the Samsung reference device.
+- Measure CPU, RAM, battery and scan time on realistic bounded files.
+- Verify attribution and license manifest in SBOM/release notices.
+- Independently review native/JNI memory safety and trust-root/update design.
+
+## 7. Decision required
+
+Before engine integration:
+1. Approve evaluation of YARA/YARA-X BSD-3-Clause engine candidates.
+2. Confirm AEGIS distribution license compatibility and required notices.
+3. Approve the exact rule sources and each rule-set license.
+4. Approve signature-pack signing-key custody, rotation, revocation and expiry policy.
+5. Approve scan-size/archive/time limits and result semantics.
+6. Approve whether only SAF-selected files remain in scope for v1 (recommended).
+
+**Current status:** design proposal only. No maintained malware database, native engine or authenticated update mechanism is enabled.
