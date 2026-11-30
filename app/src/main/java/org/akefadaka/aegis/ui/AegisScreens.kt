@@ -325,15 +325,17 @@ object AegisScreens {
             AegisDestination.NETWORK_SECURITY -> {
                 val card = AegisComponents.card(c, "LIVE NETWORK POSTURE",
                     "Read-only status from Android ConnectivityManager. No traffic is captured or inspected.")
-                val connectivity = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-                val active = runCatching { connectivity.activeNetwork }.getOrNull()
-                val caps = active?.let { runCatching { connectivity.getNetworkCapabilities(it) }.getOrNull() }
-                if (caps == null) {
-                    card.addView(AegisDesign.pill(c, "DISCONNECTED / UNKNOWN", AegisDesign.warning))
-                    card.addView(AegisDesign.label(c,
-                        "Android did not expose an active network with readable capabilities.",
-                        12f, AegisDesign.secondaryText))
-                } else {
+                val summary = AegisDesign.label(c, "Checking the active Android network…", 12f, AegisDesign.text)
+                card.addView(summary)
+                fun refreshNetwork() {
+                    val connectivity = c.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                    val active = runCatching { connectivity.activeNetwork }.getOrNull()
+                    val caps = active?.let { runCatching { connectivity.getNetworkCapabilities(it) }.getOrNull() }
+                    if (caps == null) {
+                        summary.text = "DISCONNECTED / UNKNOWN\nAndroid did not expose an active network with readable capabilities."
+                        summary.setTextColor(AegisDesign.warning)
+                        return
+                    }
                     val transports = buildList {
                         if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) add("Wi-Fi")
                         if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) add("Mobile data")
@@ -344,23 +346,17 @@ object AegisScreens {
                     val hasInternet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                     val validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                     val vpn = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-                    card.addView(AegisDesign.pill(c,
-                        if (validated) "INTERNET VALIDATED" else if (hasInternet) "INTERNET NOT VALIDATED" else "NO INTERNET CAPABILITY",
-                        if (validated) AegisDesign.success else AegisDesign.warning))
-                    val vpnText = if (vpn) "ACTIVE" else "NOT DETECTED"
-                    val internetText = if (hasInternet) "PRESENT" else "ABSENT"
-                    val validatedText = if (validated) "YES" else "NO"
-                    card.addView(AegisDesign.label(c,
-                        "Active transport: " + (transports.ifEmpty { listOf("Unknown transport") }.joinToString(", ")) +
-                            "\\nVPN transport: " + vpnText +
-                            "\\nInternet capability: " + internetText +
-                            "\\nValidated by Android: " + validatedText,
-                        12f, AegisDesign.text))
-                    card.addView(AegisDesign.label(c,
-                        if (vpn) "Android reports a VPN transport for the active network. This does not independently verify the VPN provider, encryption policy, or leak resistance."
-                        else "No VPN transport is active on the default network. Use a trusted VPN when required; AEGIS does not route or filter network traffic.",
-                        11f, AegisDesign.secondaryText))
+                    summary.text = buildString {
+                        appendLine(if (validated) "INTERNET VALIDATED BY ANDROID" else if (hasInternet) "INTERNET NOT VALIDATED" else "NO INTERNET CAPABILITY")
+                        appendLine("Active transport: " + (transports.ifEmpty { listOf("Unknown transport") }.joinToString(", ")))
+                        appendLine("VPN transport: " + if (vpn) "ACTIVE" else "NOT DETECTED")
+                        appendLine("Internet capability: " + if (hasInternet) "PRESENT" else "ABSENT")
+                        append("Validation signal: " + if (validated) "YES" else "NO")
+                    }
+                    summary.setTextColor(if (validated) AegisDesign.success else AegisDesign.warning)
                 }
+                refreshNetwork()
+                AegisComponents.addButton(card, "Refresh network status") { refreshNetwork() }
                 AegisComponents.addButton(card, "Open Android VPN settings") {
                     runCatching { c.startActivity(Intent(Settings.ACTION_VPN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                         .onFailure { runCatching { c.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
@@ -370,7 +366,7 @@ object AegisScreens {
                         .onFailure { runCatching { c.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
                 }
                 card.addView(AegisDesign.label(c,
-                    "Scope: current default network only. This module does not inspect DNS, certificates, packets, app connections, captive portals, or public-IP exposure.",
+                    "Scope: current default network only. This module does not inspect DNS, certificates, packets, app connections, captive portals, or public-IP exposure. VPN transport does not verify provider trust or leak resistance.",
                     11f, AegisDesign.secondaryText))
                 AegisComponents.addCard(page, card)
             }
