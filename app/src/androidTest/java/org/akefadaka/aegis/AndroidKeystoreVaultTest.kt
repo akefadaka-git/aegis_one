@@ -59,6 +59,22 @@ class AndroidKeystoreVaultTest {
     }
 
 
+
+    @Test fun payloadCannotBeMovedToAnotherRecordIdentifier() {
+        val installation = AndroidKeystoreVault("cccccccccccccccccccccccccccccccc")
+        val created = installation.create()
+        val clear = "record binding fixture".toByteArray()
+        try {
+            val sealed = installation.encryptPayload(created.envelope, "d".repeat(64), clear)
+            assertThrows(Exception::class.java) {
+                installation.decryptPayload(created.envelope, "e".repeat(64), sealed)
+            }
+        } finally {
+            installation.deleteLocalCustody(created.vaultId)
+            clear.fill(0)
+        }
+    }
+
     @Test fun recoveryRotatesTheInstallationLocalWrappingKey() {
         val installation = AndroidKeystoreVault("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
         val created = installation.create()
