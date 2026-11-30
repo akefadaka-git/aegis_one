@@ -63,6 +63,32 @@ class AndroidVaultStoreTest {
         }
     }
 
+
+    @Test
+    fun interruptedAtomicWriteRestoresLastValidEncryptedContainer() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "vault-atomic-recovery-${UUID.randomUUID()}")
+        val store = AndroidVaultStore(context, "99999999999999999999999999999999", root)
+        val recordId = "8".repeat(64)
+        val plaintext = "atomic recovery fixture".toByteArray()
+        var vaultId: String? = null
+        try {
+            val created = store.createVault()
+            vaultId = created.vaultId
+            store.putRecord(created.vaultId, recordId, plaintext)
+            val base = File(root, "${created.vaultId}.vault")
+            val backup = File(root, "${created.vaultId}.vault.bak")
+            base.copyTo(backup)
+            base.writeBytes(byteArrayOf(0, 1, 2, 3))
+            assertArrayEquals(plaintext, store.getRecord(created.vaultId, recordId))
+            assertFalse("AtomicFile backup should be consumed after recovery", backup.exists())
+        } finally {
+            vaultId?.let { store.deleteVault(it) }
+            root.deleteRecursively()
+            plaintext.fill(0)
+        }
+    }
+
     @Test
     fun recordIdentityIsAuthenticatedAndCannotBeSubstituted() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
