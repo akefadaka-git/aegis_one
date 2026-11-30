@@ -44,6 +44,7 @@ class MainActivity : Activity() {
     private lateinit var scanStatus: TextView
     private lateinit var appProgress: ProgressBar
     private lateinit var appStatus: TextView
+    private var callRoleStatus: TextView? = null
     private var alarm: ToneGenerator? = null
     private lateinit var appShell: AegisAppShell
     private val screenViews = mutableMapOf<AegisDestination, android.view.View>()
@@ -54,6 +55,23 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         buildInterface()
         runSystemCheck()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val status = callRoleStatus ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            status.text = "Call screening role requires Android 10 or later."
+            return
+        }
+        val manager = getSystemService(android.app.role.RoleManager::class.java)
+        status.text = when {
+            manager == null || !manager.isRoleAvailable(android.app.role.RoleManager.ROLE_CALL_SCREENING) ->
+                "This Android device does not expose the call-screening role."
+            manager.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_SCREENING) ->
+                "ACTIVE • Only your local blocked-number list is enforced."
+            else -> "NOT ACTIVE • Grant the Android role to enable call screening."
+        }
     }
 
     private fun buildInterface() {
@@ -81,6 +99,7 @@ class MainActivity : Activity() {
                     appProgress = screen.appProgress!!
                     appStatus = screen.appStatus!!
                 }
+                AegisDestination.SPAM_PROTECTION -> callRoleStatus = screen.callRoleStatus
                 else -> Unit
             }
 
