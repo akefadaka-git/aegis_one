@@ -2,6 +2,8 @@ package org.akefadaka.aegis
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -43,6 +45,33 @@ class PersonalVaultAndroidIntegrationTest {
             }
         } finally {
             protector.delete(created.envelope.id)
+        }
+    }
+
+    @Test
+    fun encryptedFileExportCanBeRecoveredAfterLocalKeyDeletion() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = java.io.File(context.cacheDir, "vault-test-${java.util.UUID.randomUUID()}")
+        check(directory.mkdirs())
+        val store = AndroidPersonalVaultStore(context, directory)
+        val note = "synthetic exported vault content"
+        try {
+            val recoveryCode = store.create(note)
+            val exported = store.exportEncrypted()
+            assertFalse("Plaintext must not appear in exported vault bytes",
+                String(exported, Charsets.ISO_8859_1).contains(note))
+
+            store.delete()
+            assertFalse(store.exists())
+            store.importEncrypted(exported, recoveryCode)
+            assertEquals(note, store.unlock())
+
+            store.replace("updated encrypted content")
+            assertEquals("updated encrypted content", store.unlock())
+            exported.fill(0)
+        } finally {
+            runCatching { store.delete() }
+            directory.deleteRecursively()
         }
     }
 
