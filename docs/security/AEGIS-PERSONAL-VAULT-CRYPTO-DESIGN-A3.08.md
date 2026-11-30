@@ -1,13 +1,13 @@
 # AEGIS ONE — Personal Vault Cryptographic Design Gate
 
 **Workstream:** A3.08 — Personal vault  
-**Status:** PROPOSED DESIGN — NOT APPROVED FOR IMPLEMENTATION  
+**Status:** APPROVED FOR A3 IMPLEMENTATION — 2026-11-30  
 **Scope:** Android consumer-mode Personal vault only  
 **Security invariants:** user-controlled recovery; no operator recovery; no enterprise escrow; no cross-mode key sharing.
 
 ## 1. Authorization boundary
 
-The controlling A3 roadmap keeps production vault cryptography behind a feature-specific design gate. This document proposes the design for that gate. It does not authorize production key generation, vault storage, device installation, merge, release or deployment.
+The controlling A3 roadmap keeps production vault cryptography behind a feature-specific design gate. The user approved this design on 2026-11-30. A3 implementation and automated verification are authorized. Production activation remains disabled until implementation and verification pass; merge, release signing and deployment remain separately gated.
 
 The earlier UI scaffold remains explicitly inactive. The implementation must not report the vault as available until this design is approved, implemented, independently reviewed and tested.
 
@@ -108,7 +108,11 @@ Before implementation acceptance:
 - Memory, lifecycle, screen-capture, clipboard and recent-app-preview tests.
 - Cross-mode/enterprise/guardian negative tests.
 
-## 10. Decision required
+## 10. Approval record
+
+The user approved the proposed cryptographic construction, key hierarchy, user-controlled recovery model, ciphertext-only export/import and explicit exclusions on 2026-11-30. The recovery secret remains user-controlled; operator recovery and enterprise escrow are prohibited. No biometric gate is included in this implementation tranche.
+
+## 11. Implementation acceptance
 
 Approve or amend:
 1. AES-256-GCM for payload and key wrapping.
