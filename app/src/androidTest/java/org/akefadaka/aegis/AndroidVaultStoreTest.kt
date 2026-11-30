@@ -1,0 +1,83 @@
+package org.akefadaka.aegis
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.akefadaka.aegis.vault.AndroidVaultStore
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.util.UUID
+
+@RunWith(AndroidJUnit4::class)
+class AndroidVaultStoreTest {
+    @Test
+    fun persistentCiphertextOnlyExportImportsAndRecoversOnIndependentInstallation() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "vault-store-test-${UUID.randomUUID()}")
+        val sourceDirectory = File(root, "source")
+        val targetDirectory = File(root, "target")
+        val source = AndroidVaultStore(context, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", sourceDirectory)
+        val target = AndroidVaultStore(context, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", targetDirectory)
+        val recordId = "c".repeat(64)
+        val plaintext = "synthetic independent-device vault fixture".toByteArray()
+        var sourceVaultId: String? = null
+        var targetVaultId: String? = null
+        try {
+            val created = source.createVault()
+            sourceVaultId = created.vaultId
+            source.putRecord(created.vaultId, recordId, plaintext)
+
+            val exported = source.exportCiphertextOnly(created.vaultId)
+            val exportText = exported.toString(Charsets.ISO_8859_1)
+            assertFalse("Plaintext must not occur in the export", exportText.contains(String(plaintext)))
+            assertFalse("Recovery secret must not occur in the export", exportText.contains(created.recoveryCode))
+
+            targetVaultId = target.importCiphertextOnly(exported, created.recoveryCode)
+            assertArrayEquals(plaintext, target.getRecord(created.vaultId, recordId))
+
+            val replacement = "target-device-local update".toByteArray()
+            target.putRecord(created.vaultId, recordId, replacement)
+            assertThrows(Exception::class.java) {
+                target.importCiphertextOnly(exported, "not-a-valid-recovery-code")
+            }
+            assertArrayEquals("Failed recovery must preserve existing destination data",
+                replacement, target.getRecord(created.vaultId, recordId))
+
+            val tampered = exported.copyOf().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() }
+            assertThrows(Exception::class.java) {
+                target.importCiphertextOnly(tampered, created.recoveryCode)
+            }
+            assertArrayEquals("Tampered import must preserve existing destination data",
+                replacement, target.getRecord(created.vaultId, recordId))
+        } finally {
+            sourceVaultId?.let { source.deleteVault(it) }
+            targetVaultId?.let { target.deleteVault(it) }
+            root.deleteRecursively()
+            plaintext.fill(0)
+        }
+    }
+
+    @Test
+    fun recordIdentityIsAuthenticatedAndCannotBeSubstituted() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "vault-record-aad-${UUID.randomUUID()}")
+        val store = AndroidVaultStore(context, "dddddddddddddddddddddddddddddddd", root)
+        val recordId = "e".repeat(64)
+        var vaultId: String? = null
+        try {
+            val created = store.createVault()
+            vaultId = created.vaultId
+            store.putRecord(created.vaultId, recordId, byteArrayOf(1, 2, 3, 4))
+            assertThrows(Exception::class.java) {
+                store.getRecord(created.vaultId, "f".repeat(64))
+            }
+            assertArrayEquals(byteArrayOf(1, 2, 3, 4), store.getRecord(created.vaultId, recordId))
+        } finally {
+            vaultId?.let { store.deleteVault(it) }
+            root.deleteRecursively()
+        }
+    }
+}
