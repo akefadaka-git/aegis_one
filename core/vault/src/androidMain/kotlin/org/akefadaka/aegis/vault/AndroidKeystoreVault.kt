@@ -90,7 +90,11 @@ class AndroidKeystoreVault(
      * Authenticates the user recovery wrap and creates a fresh installation-local
      * Keystore wrap. The source recovery wrap remains unchanged in the envelope.
      */
-    fun recoverAndRewrap(envelopeBytes: ByteArray, recoveryCode: String): ByteArray {
+    fun recoverAndRewrap(
+        envelopeBytes: ByteArray,
+        recoveryCode: String,
+        encryptedRecords: Map<String, ByteArray> = emptyMap()
+    ): ByteArray {
         val envelope = Envelope.decode(envelopeBytes)
         val recoveryBytes = try {
             android.util.Base64.decode(recoveryCode, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP)
@@ -102,6 +106,17 @@ class AndroidKeystoreVault(
                 val dek = decrypt(SecretKeySpec(recoveryKeyBytes, "AES"), envelope.recoveryNonce,
                     envelope.recoveryWrappedDek, aad(envelope.id, "recovery-wrap"))
                 try {
+                    // Authenticate every imported record with the recovery-unwrapped DEK
+                    // before creating any new Keystore alias on the receiving installation.
+                    encryptedRecords.forEach { (recordId, ciphertext) ->
+                        requireRecordId(recordId)
+                        require(ciphertext.size >= NONCE_BYTES + TAG_BYTES) { "Ciphertext is truncated" }
+                        val plaintext = decrypt(SecretKeySpec(dek, "AES"),
+                            ciphertext.copyOfRange(0, NONCE_BYTES),
+                            ciphertext.copyOfRange(NONCE_BYTES, ciphertext.size),
+                            aad(envelope.id, "payload", recordId))
+                        plaintext.fill(0)
+                    }
                     val freshDeviceKeyId = randomBytes(12)
                     val local = getOrCreateDeviceKey(envelope.id, freshDeviceKeyId)
                     val wrapped = encrypt(local, dek, aad(envelope.id, "device-wrap", freshDeviceKeyId.toHex()))
@@ -117,6 +132,24 @@ class AndroidKeystoreVault(
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val prefix = aliasPrefix(vaultId)
         store.aliases().asSequence().filter { it.startsWith(prefix) }.forEach(store::deleteEntry)
+    }
+
+    /** Deletes only the newly-created receiving-device key after a failed import write. */
+    fun deleteLocalCustodyForEnvelope(envelopeBytes: ByteArray) {
+        val envelope = Envelope.decode(envelopeBytes)
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        store.deleteEntry(alias(envelope.id, envelope.deviceKeyId))
+    }
+
+    /** Removes superseded local aliases only after the replacement container is durable. */
+    fun deleteObsoleteLocalCustody(vaultId: String, currentEnvelopeBytes: ByteArray) {
+        val current = Envelope.decode(currentEnvelopeBytes)
+        require(current.id == vaultId) { "Vault identifier mismatch" }
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val keep = alias(current.id, current.deviceKeyId)
+        val prefix = aliasPrefix(vaultId)
+        store.aliases().asSequence().filter { it.startsWith(prefix) && it != keep }
+            .forEach(store::deleteEntry)
     }
 
     private fun unwrapDeviceDek(e: Envelope): ByteArray =

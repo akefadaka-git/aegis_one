@@ -88,15 +88,18 @@ class AndroidVaultStore(
         require(packageBytes.size in HEADER_BYTES..MAX_CONTAINER_BYTES) { "Invalid vault export size" }
         val imported = decode(packageBytes)
         val vaultId = envelopeVaultId(imported.envelope)
-        val localEnvelope = engine.recoverAndRewrap(imported.envelope, recoveryCode)
-
-        imported.records.forEach { (recordId, ciphertext) ->
-            val plaintext = engine.decryptPayload(localEnvelope, recordId, ciphertext)
-            plaintext.fill(0)
-        }
-
+        // Recovery authenticates all ciphertext before creating a receiving-device key.
+        val localEnvelope = engine.recoverAndRewrap(imported.envelope, recoveryCode, imported.records)
         val localState = State(localEnvelope, imported.records)
-        writeAtomic(vaultFile(vaultId), encode(localState))
+        try {
+            writeAtomic(vaultFile(vaultId), encode(localState))
+        } catch (failure: Throwable) {
+            // A failed durable write must not leave an orphaned newly-created key.
+            runCatching { engine.deleteLocalCustodyForEnvelope(localEnvelope) }
+            throw failure
+        }
+        // The new container is durable; only now remove any superseded aliases.
+        runCatching { engine.deleteObsoleteLocalCustody(vaultId, localEnvelope) }
         return vaultId
     }
 
