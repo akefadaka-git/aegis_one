@@ -45,6 +45,8 @@ object AegisScreens {
         onNavigate: (AegisDestination) -> Unit,
         onEnableDeviceAdmin: () -> Unit,
         onLockDevice: () -> Unit,
+        onExportVault: () -> Unit,
+        onImportVault: () -> Unit,
         deviceAdminActive: Boolean
     ): AegisScreen {
         val page = AegisComponents.page(c)
@@ -569,6 +571,12 @@ object AegisScreens {
                             status.text = error.message ?: "Vault save failed."
                             status.setTextColor(AegisDesign.critical)
                         }
+                }
+                AegisComponents.addButton(card, "Export encrypted vault file") {
+                    onExportVault()
+                }
+                AegisComponents.addButton(card, "Import encrypted vault file") {
+                    onImportVault()
                 }
                 AegisComponents.addButton(card, "Recover with my recovery code") {
                     val codeInput = EditText(c).apply {
