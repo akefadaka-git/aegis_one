@@ -183,7 +183,7 @@ class AndroidVaultStore(
     private fun envelopeVaultId(envelope: ByteArray): String {
         require(envelope.size == ENVELOPE_BYTES) { "Invalid vault envelope" }
         require(envelope.copyOfRange(0, 8).contentEquals(ENVELOPE_MAGIC)) { "Invalid vault envelope magic" }
-        require(envelope.copyOfRange(8, 12).contentEquals(byteArrayOf(0, 0, 0, 1))) {
+        require(envelope.copyOfRange(8, 12).contentEquals(byteArrayOf(0, 0, 0, 2))) {
             "Unsupported vault envelope version"
         }
         return envelope.copyOfRange(12, 76).toString(Charsets.US_ASCII).also {
@@ -237,7 +237,7 @@ class AndroidVaultStore(
 
     private companion object {
         val MAGIC = "AGSTORE1".toByteArray(Charsets.US_ASCII)
-        val ENVELOPE_MAGIC = "AGVLT001".toByteArray(Charsets.US_ASCII)
+        val ENVELOPE_MAGIC = "AGVLT002".toByteArray(Charsets.US_ASCII)
         const val VERSION = 1
         const val ID_BYTES = 64
         const val ENVELOPE_BYTES = 236
