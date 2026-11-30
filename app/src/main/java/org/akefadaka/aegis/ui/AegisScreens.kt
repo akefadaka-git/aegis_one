@@ -145,15 +145,15 @@ object AegisScreens {
             }
 
             AegisDestination.APP_SECURITY -> {
-                val card = AegisComponents.card(c, "INSTALLED APP INVENTORY",
+                val card = AegisComponents.card(c, "INSTALLED APP REVIEW",
                     "Load visible apps, view their icons, and inspect declared permissions.")
                 card.addView(AegisDesign.label(c,
                     "Open any app to review its package name, version, requested permissions, grant status, and capability indicators. Android may limit package visibility; these checks do not detect malware.",
                     12f, AegisDesign.secondaryText))
-                AegisComponents.addButton(card, "Load installed apps", onApps)
+                AegisComponents.addButton(card, "Review installed apps", onApps)
                 appProgress = AegisComponents.progress(c)
-                appLabel = AegisComponents.status(c, "READY • APP INVENTORY NOT LOADED")
-                apps = AegisDesign.label(c, "Select Load installed apps to retrieve the app inventory from Android.", 12f, AegisDesign.text)
+                appLabel = AegisComponents.status(c, "READY • REVIEW NOT STARTED")
+                apps = AegisDesign.label(c, "Select Review installed apps to inspect launcher-visible package metadata from Android.", 12f, AegisDesign.text)
                 card.addView(appProgress)
                 card.addView(appLabel)
                 card.addView(apps)
