@@ -21,7 +21,8 @@ data class AegisScreen(
     val scanStatus: TextView? = null,
     val appResults: TextView? = null,
     val appProgress: ProgressBar? = null,
-    val appStatus: TextView? = null
+    val appStatus: TextView? = null,
+    val callRoleStatus: TextView? = null
 )
 
 object AegisScreens {
@@ -45,6 +46,7 @@ object AegisScreens {
         var apps: TextView? = null
         var appProgress: ProgressBar? = null
         var appLabel: TextView? = null
+        var callRoleLabel: TextView? = null
 
         page.addView(AegisDesign.label(c, "AEGIS SECURITY / " + d.shortLabel.uppercase(), 9f, AegisDesign.primary, true))
         page.addView(AegisDesign.label(c, d.title, 26f, AegisDesign.text, true))
@@ -225,6 +227,7 @@ object AegisScreens {
                 val callCard = AegisComponents.card(c, "OPTIONAL CALL SCREENING",
                     "Blocks only phone numbers you explicitly add. Android controls the screening role.")
                 val callStatus = AegisComponents.status(c, "CALL SCREENING ROLE NOT CHECKED")
+                callRoleLabel = callStatus
                 callCard.addView(callStatus)
                 AegisComponents.addButton(callCard, "Enable / check Android call-screening role") {
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
@@ -337,7 +340,7 @@ object AegisScreens {
                 placeholder(c, page, "AEGIS ONE local protection foundation. This build does not replace Android platform security or Google Play Protect.")
         }
 
-        return AegisScreen(page, posture, system, file, scan, scanLabel, apps, appProgress, appLabel)
+        return AegisScreen(page, posture, system, file, scan, scanLabel, apps, appProgress, appLabel, callRoleLabel)
     }
 
     private fun placeholder(c: Context, page: LinearLayout, message: String) {
