@@ -298,6 +298,24 @@ class MainActivity : Activity() {
                     if (result.findings.isEmpty()) appendLine("No configured local rule matched. This does not prove the file is safe.")
                     else result.findings.forEach { appendLine("• " + it) }
                     append("Inspection is local-only; no cloud reputation or full malware signature database is configured.")
+                    if (name.endsWith(".apk", ignoreCase = true)) {
+                        appendLine()
+                        appendLine()
+                        appendLine("APK ARCHIVE INSPECTION")
+                        val apk = AndroidApkInspector.inspect(this@MainActivity, uri)
+                        appendLine("Package: " + apk.packageName)
+                        appendLine("Version: " + apk.versionName + " (" + apk.versionCode + ")")
+                        appendLine("Target SDK: " + (apk.targetSdk ?: "UNKNOWN"))
+                        appendLine("Minimum SDK: " + (apk.minSdk ?: "UNKNOWN"))
+                        appendLine("Debuggable build: " + if (apk.debuggable) "YES — review before installation" else "No debug flag reported")
+                        appendLine("Requested permissions: " + apk.requestedPermissions.size)
+                        apk.requestedPermissions.take(40).forEach { appendLine("• " + it) }
+                        if (apk.requestedPermissions.size > 40) appendLine("… additional permissions omitted")
+                        appendLine("APK signer SHA-256:")
+                        if (apk.signerSha256.isEmpty()) appendLine("UNKNOWN — no signer certificate was returned")
+                        else apk.signerSha256.forEach { appendLine("• " + it) }
+                        append("A signer fingerprint identifies the certificate in this file; it does not establish that the publisher is trustworthy.")
+                    }
                 }
             }.getOrElse { error ->
                 "INSPECTION NOT COMPLETED\n${error.message ?: error.javaClass.simpleName}"
