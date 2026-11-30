@@ -302,19 +302,24 @@ class MainActivity : Activity() {
                         appendLine()
                         appendLine()
                         appendLine("APK ARCHIVE INSPECTION")
-                        val apk = AndroidApkInspector.inspect(this@MainActivity, uri)
-                        appendLine("Package: " + apk.packageName)
-                        appendLine("Version: " + apk.versionName + " (" + apk.versionCode + ")")
-                        appendLine("Target SDK: " + (apk.targetSdk ?: "UNKNOWN"))
-                        appendLine("Minimum SDK: " + (apk.minSdk ?: "UNKNOWN"))
-                        appendLine("Debuggable build: " + if (apk.debuggable) "YES — review before installation" else "No debug flag reported")
-                        appendLine("Requested permissions: " + apk.requestedPermissions.size)
-                        apk.requestedPermissions.take(40).forEach { appendLine("• " + it) }
-                        if (apk.requestedPermissions.size > 40) appendLine("… additional permissions omitted")
-                        appendLine("APK signer SHA-256:")
-                        if (apk.signerSha256.isEmpty()) appendLine("UNKNOWN — no signer certificate was returned")
-                        else apk.signerSha256.forEach { appendLine("• " + it) }
-                        append("A signer fingerprint identifies the certificate in this file; it does not establish that the publisher is trustworthy.")
+                        runCatching { AndroidApkInspector.inspect(this@MainActivity, uri) }
+                            .onSuccess { apk ->
+                                appendLine("Package: " + apk.packageName)
+                                appendLine("Version: " + apk.versionName + " (" + apk.versionCode + ")")
+                                appendLine("Target SDK: " + (apk.targetSdk ?: "UNKNOWN"))
+                                appendLine("Minimum SDK: " + (apk.minSdk ?: "UNKNOWN"))
+                                appendLine("Debuggable build: " + if (apk.debuggable) "YES — review before installation" else "No debug flag reported")
+                                appendLine("Requested permissions: " + apk.requestedPermissions.size)
+                                apk.requestedPermissions.take(40).forEach { appendLine("• " + it) }
+                                if (apk.requestedPermissions.size > 40) appendLine("… additional permissions omitted")
+                                appendLine("APK signer SHA-256:")
+                                if (apk.signerSha256.isEmpty()) appendLine("UNKNOWN — no signer certificate was returned")
+                                else apk.signerSha256.forEach { appendLine("• " + it) }
+                                append("A signer fingerprint identifies the certificate in this file; it does not establish that the publisher is trustworthy.")
+                            }
+                            .onFailure { error ->
+                                append("APK metadata could not be parsed: " + (error.message ?: error.javaClass.simpleName))
+                            }
                     }
                 }
             }.getOrElse { error ->
