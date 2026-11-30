@@ -17,6 +17,7 @@ import java.security.SecureRandom
  */
 class AndroidVaultStore(
     context: Context,
+    /** Test-only overrides; production callers must use the persisted installation namespace and app-private directory. */
     installationNamespaceOverride: String? = null,
     storageDirectoryOverride: File? = null
 ) {
@@ -143,7 +144,6 @@ class AndroidVaultStore(
         }
         return output.toByteArray().also {
             require(it.size <= MAX_CONTAINER_BYTES) { "Vault container exceeds size limit" }
-            require(envelopeId.isNotBlank())
         }
     }
 
