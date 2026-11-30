@@ -403,7 +403,7 @@ class MainActivity : Activity() {
                     val pkg = info.packageName
                     val label = runCatching { packageManager.getApplicationLabel(appInfo).toString() }.getOrDefault(pkg)
                     val requested = info.requestedPermissions.orEmpty()
-                    val permissionFlags = info.requestedPermissionsFlags.orEmpty()
+                    val permissionFlags = info.requestedPermissionsFlags ?: IntArray(0)
                     val permissionLines = requested.mapIndexed { index, permission ->
                         val granted = (permissionFlags.getOrNull(index) ?: 0)
                             .and(PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0
