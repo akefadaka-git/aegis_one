@@ -200,7 +200,7 @@ object AegisScreens {
                         val prefs = c.getSharedPreferences("aegis_spam_history", Context.MODE_PRIVATE)
                         val oldHistory = prefs.getString("entries", "").orEmpty()
                         val entry = System.currentTimeMillis().toString() + "|" +
-                            analysis.risk.name + "|" + value.replace("\n", " ").take(180)
+                            analysis.risk.name + "|Message analyzed; " + analysis.urls.size + " link(s). Content not retained."
                         prefs.edit().putString("entries", (entry + "\n" + oldHistory)
                             .lines().take(30).joinToString("\n")).apply()
                     }
