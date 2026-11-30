@@ -392,10 +392,11 @@ object AegisScreens {
             AegisDestination.ANTI_THEFT -> {
                 val card = AegisComponents.card(c, "DEVICE RECOVERY & LOCK",
                     "Local, user-triggered anti-theft actions. No covert location tracking, remote wipe, or background surveillance.")
-                deviceAdminLabel = AegisDesign.pill(c,
+                val adminStatus = AegisDesign.pill(c,
                     if (deviceAdminActive) "DEVICE LOCK AUTHORIZED" else "DEVICE LOCK NOT AUTHORIZED",
                     if (deviceAdminActive) AegisDesign.success else AegisDesign.warning)
-                card.addView(deviceAdminLabel)
+                deviceAdminLabel = adminStatus
+                card.addView(adminStatus)
                 card.addView(AegisDesign.label(c,
                     "AEGIS requests only Android's force-lock policy. Android displays the authorization prompt. Device wipe, password reset and policy changes are not requested.",
                     12f, AegisDesign.secondaryText))
