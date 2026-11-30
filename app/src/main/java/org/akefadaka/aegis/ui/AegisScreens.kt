@@ -507,7 +507,7 @@ object AegisScreens {
                         android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
                     setPadding(AegisDesign.dp(c, 12), AegisDesign.dp(c, 12),
                         AegisDesign.dp(c, 12), AegisDesign.dp(c, 12))
-                    background = AegisDesign.inputBackground(c)
+                    background = AegisDesign.panel(c, raised = true)
                 }
                 val status = AegisDesign.label(c,
                     if (store.exists()) "ENCRYPTED VAULT FILE FOUND • LOCKED" else "NO VAULT CREATED",
