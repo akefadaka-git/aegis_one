@@ -73,6 +73,7 @@ object AegisScreens {
                     AegisDestination.SYSTEM to "Device posture and security settings",
                     AegisDestination.FILE_SCAN to "User-selected file inspection",
                     AegisDestination.APP_SECURITY to "Launcher-visible app declarations",
+                    AegisDestination.SPAM_PROTECTION to "Offline message and phishing analysis",
                     AegisDestination.ANTI_THEFT to "Foreground alarm assistance"
                 )
                 modules.forEach { (destination, description) ->
