@@ -578,6 +578,24 @@ object AegisScreens {
                 AegisComponents.addButton(card, "Import encrypted vault file") {
                     onImportVault()
                 }
+                AegisComponents.addButton(card, "Delete this encrypted vault") {
+                    android.app.AlertDialog.Builder(c)
+                        .setTitle("Permanently delete this vault?")
+                        .setMessage("This deletes the encrypted vault file and this device's Keystore wrapping key. Exported copies remain. Continue only if you understand that an unexported vault cannot be restored.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Delete vault") { _, _ ->
+                            runCatching { store.delete() }
+                                .onSuccess {
+                                    noteInput.text?.clear()
+                                    status.text = "VAULT DELETED"
+                                    status.setTextColor(AegisDesign.warning)
+                                }
+                                .onFailure { error ->
+                                    status.text = error.message ?: "Vault deletion failed."
+                                    status.setTextColor(AegisDesign.critical)
+                                }
+                        }.show()
+                }
                 AegisComponents.addButton(card, "Recover with my recovery code") {
                     val codeInput = EditText(c).apply {
                         hint = "64-character recovery code"
