@@ -2,9 +2,14 @@ package org.akefadaka.aegis.ui
 
 import android.app.Activity
 import android.app.role.RoleManager
+import android.app.AppOpsManager
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.os.Process
+import android.provider.Settings
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -330,8 +335,66 @@ object AegisScreens {
 
             AegisDestination.HISTORY ->
                 placeholder(c, page, "No security event history has been persisted in this build.")
-            AegisDestination.PRIVACY ->
-                placeholder(c, page, "Privacy review exposes only permissions and data flows observable through supported Android APIs.")
+            AegisDestination.PRIVACY -> {
+                val card = AegisComponents.card(c, "AEGIS ONE PRIVACY ACCESS",
+                    "Read-only review of special access granted to this app. These checks do not inspect other apps.")
+                val appOps = c.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager
+                val usageAllowed = runCatching {
+                    appOps?.checkOpNoThrow(
+                        AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), c.packageName
+                    ) == AppOpsManager.MODE_ALLOWED
+                }.getOrDefault(false)
+                val overlayAllowed = runCatching { Settings.canDrawOverlays(c) }.getOrDefault(false)
+                val installAllowed = runCatching {
+                    c.packageManager.canRequestPackageInstalls()
+                }.getOrDefault(false)
+                val notificationPolicyAllowed = runCatching {
+                    (c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+                        .isNotificationPolicyAccessGranted
+                }.getOrDefault(false)
+
+                fun accessLine(label: String, granted: Boolean, explanation: String) {
+                    card.addView(AegisDesign.label(
+                        c, (if (granted) "GRANTED" else "NOT GRANTED") + " • " + label,
+                        12f, if (granted) AegisDesign.warning else AegisDesign.success, true
+                    ))
+                    card.addView(AegisDesign.label(c, explanation, 11f, AegisDesign.secondaryText))
+                }
+                accessLine("Usage access", usageAllowed,
+                    "Allows this app to read app-usage statistics. AEGIS does not need this access for current features.")
+                accessLine("Display over other apps", overlayAllowed,
+                    "Allows floating windows over other apps. Not required by current protection modules.")
+                accessLine("Install unknown apps", installAllowed,
+                    "Allows this app to request APK installation. APK inspection does not require installation access.")
+                accessLine("Do Not Disturb policy access", notificationPolicyAllowed,
+                    "Allows changing notification interruption policy. Not required by current protection modules.")
+
+                fun openPrivacySetting(action: String, packageScoped: Boolean = false) {
+                    val intent = Intent(action).apply {
+                        if (packageScoped) data = Uri.parse("package:" + c.packageName)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    runCatching { c.startActivity(intent) }.onFailure {
+                        runCatching { c.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    }
+                }
+                AegisComponents.addButton(card, "Manage usage access") {
+                    openPrivacySetting(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                }
+                AegisComponents.addButton(card, "Manage display-over-apps access") {
+                    openPrivacySetting(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, true)
+                }
+                AegisComponents.addButton(card, "Manage unknown-app installation access") {
+                    openPrivacySetting(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, true)
+                }
+                AegisComponents.addButton(card, "Manage Do Not Disturb access") {
+                    openPrivacySetting(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                }
+                card.addView(AegisDesign.label(c,
+                    "Least-privilege status: current AEGIS features do not require these four special accesses. Keep each disabled unless a future feature clearly needs it. Android remains the authority for permission decisions.",
+                    11f, AegisDesign.secondaryText))
+                AegisComponents.addCard(page, card)
+            }
             AegisDestination.ENCRYPTION ->
                 placeholder(c, page, "Vault and key management are not yet active. No secure-vault capability is claimed until cryptographic implementation and recovery tests pass.")
             AegisDestination.SETTINGS ->
