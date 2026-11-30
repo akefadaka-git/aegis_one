@@ -29,8 +29,7 @@ data class AegisScreen(
     val appResults: TextView? = null,
     val appProgress: ProgressBar? = null,
     val appStatus: TextView? = null,
-    val callRoleStatus: TextView? = null,
-    val deviceAdminStatus: TextView? = null
+    val callRoleStatus: TextView? = null
 )
 
 object AegisScreens {
@@ -43,12 +42,7 @@ object AegisScreens {
         onAlarm: () -> Unit,
         onStop: () -> Unit,
         onSettings: () -> Unit,
-        onNavigate: (AegisDestination) -> Unit,
-        onEnableDeviceAdmin: () -> Unit,
-        onLockDevice: () -> Unit,
-        onExportVault: () -> Unit,
-        onImportVault: () -> Unit,
-        deviceAdminActive: Boolean
+        onNavigate: (AegisDestination) -> Unit
     ): AegisScreen {
         val page = AegisComponents.page(c)
         var posture: TextView? = null
@@ -60,7 +54,6 @@ object AegisScreens {
         var appProgress: ProgressBar? = null
         var appLabel: TextView? = null
         var callRoleLabel: TextView? = null
-        var deviceAdminLabel: TextView? = null
 
         page.addView(AegisDesign.label(c, "AEGIS SECURITY / " + d.shortLabel.uppercase(), 9f, AegisDesign.primary, true))
         page.addView(AegisDesign.label(c, d.title, 26f, AegisDesign.text, true))
@@ -390,18 +383,11 @@ object AegisScreens {
             }
 
             AegisDestination.ANTI_THEFT -> {
-                val card = AegisComponents.card(c, "DEVICE RECOVERY & LOCK",
-                    "Local, user-triggered anti-theft actions. No covert location tracking, remote wipe, or background surveillance.")
-                val adminStatus = AegisDesign.pill(c,
-                    if (deviceAdminActive) "DEVICE LOCK AUTHORIZED" else "DEVICE LOCK NOT AUTHORIZED",
-                    if (deviceAdminActive) AegisDesign.success else AegisDesign.warning)
-                deviceAdminLabel = adminStatus
-                card.addView(adminStatus)
+                val card = AegisComponents.card(c, "USER-CONTROLLED ALARM",
+                    "Audible only while this app is open.")
                 card.addView(AegisDesign.label(c,
-                    "AEGIS requests only Android's force-lock policy. Android displays the authorization prompt. Device wipe, password reset and policy changes are not requested.",
+                    "No hidden tracking or remote lock/wipe is enabled. Use Android's native device-finding and lock-screen protections.",
                     12f, AegisDesign.secondaryText))
-                AegisComponents.addButton(card, "Enable user-approved device lock", onEnableDeviceAdmin)
-                AegisComponents.addButton(card, "Lock device now", onLockDevice)
                 AegisComponents.addButton(card, "Sound alarm for 10 seconds", onAlarm)
                 AegisComponents.addButton(card, "Stop alarm", onStop)
                 AegisComponents.addButton(card, "Open Android security settings", onSettings)
@@ -510,130 +496,8 @@ object AegisScreens {
                     11f, AegisDesign.secondaryText))
                 AegisComponents.addCard(page, card)
             }
-            AegisDestination.ENCRYPTION -> {
-                val store = org.akefadaka.aegis.AndroidPersonalVaultStore(c)
-                val card = AegisComponents.card(c, "PERSONAL ENCRYPTED VAULT",
-                    "AES-256-GCM encrypted note storage. The device key is held by Android Keystore; a separate random recovery code remains under your control.")
-                val noteInput = EditText(c).apply {
-                    hint = "Write a private note to encrypt"
-                    minLines = 4
-                    maxLines = 8
-                    setTextColor(AegisDesign.text)
-                    setHintTextColor(AegisDesign.mutedText)
-                    inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                        android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
-                        android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-                    setPadding(AegisDesign.dp(c, 12), AegisDesign.dp(c, 12),
-                        AegisDesign.dp(c, 12), AegisDesign.dp(c, 12))
-                    background = AegisDesign.panel(c, raised = true)
-                }
-                val status = AegisDesign.label(c,
-                    if (store.exists()) "ENCRYPTED VAULT FILE FOUND • LOCKED" else "NO VAULT CREATED",
-                    12f, AegisDesign.secondaryText, true)
-                card.addView(noteInput)
-                card.addView(status)
-
-                AegisComponents.addButton(card, "Create encrypted vault") {
-                    runCatching { store.create(noteInput.text?.toString().orEmpty()) }
-                        .onSuccess { recoveryCode ->
-                            noteInput.text?.clear()
-                            val codeView = TextView(c).apply {
-                                text = recoveryCode
-                                textSize = 16f
-                                setTextColor(AegisDesign.text)
-                                setTextIsSelectable(true)
-                                setPadding(AegisDesign.dp(c, 16), AegisDesign.dp(c, 12),
-                                    AegisDesign.dp(c, 16), AegisDesign.dp(c, 12))
-                            }
-                            android.app.AlertDialog.Builder(c)
-                                .setTitle("SAVE YOUR RECOVERY CODE")
-                                .setMessage("This random 256-bit code is shown once. Write it down and keep it somewhere safe outside this device. AEGIS has no operator recovery or cloud escrow. Losing both this device key and the code means the vault cannot be recovered.")
-                                .setView(codeView)
-                                .setCancelable(false)
-                                .setPositiveButton("I saved my recovery code", null)
-                                .show()
-                            status.text = "VAULT CREATED • ENCRYPTED • LOCKED"
-                            status.setTextColor(AegisDesign.success)
-                        }
-                        .onFailure { error ->
-                            status.text = error.message ?: "Vault creation failed."
-                            status.setTextColor(AegisDesign.critical)
-                        }
-                }
-                AegisComponents.addButton(card, "Unlock encrypted vault") {
-                    runCatching { store.unlock() }
-                        .onSuccess { noteInput.setText(it); status.text = "UNLOCKED • DECRYPTED LOCALLY" }
-                        .onFailure { error ->
-                            status.text = error.message ?: "Vault unlock failed."
-                            status.setTextColor(AegisDesign.critical)
-                        }
-                }
-                AegisComponents.addButton(card, "Save encrypted changes") {
-                    runCatching { store.replace(noteInput.text?.toString().orEmpty()) }
-                        .onSuccess {
-                            noteInput.text?.clear()
-                            status.text = "SAVED • CIPHERTEXT UPDATED • LOCKED"
-                            status.setTextColor(AegisDesign.success)
-                        }
-                        .onFailure { error ->
-                            status.text = error.message ?: "Vault save failed."
-                            status.setTextColor(AegisDesign.critical)
-                        }
-                }
-                AegisComponents.addButton(card, "Export encrypted vault file") {
-                    onExportVault()
-                }
-                AegisComponents.addButton(card, "Import encrypted vault file") {
-                    onImportVault()
-                }
-                AegisComponents.addButton(card, "Delete this encrypted vault") {
-                    android.app.AlertDialog.Builder(c)
-                        .setTitle("Permanently delete this vault?")
-                        .setMessage("This deletes the encrypted vault file and this device's Keystore wrapping key. Exported copies remain. Continue only if you understand that an unexported vault cannot be restored.")
-                        .setNegativeButton("Cancel", null)
-                        .setPositiveButton("Delete vault") { _, _ ->
-                            runCatching { store.delete() }
-                                .onSuccess {
-                                    noteInput.text?.clear()
-                                    status.text = "VAULT DELETED"
-                                    status.setTextColor(AegisDesign.warning)
-                                }
-                                .onFailure { error ->
-                                    status.text = error.message ?: "Vault deletion failed."
-                                    status.setTextColor(AegisDesign.critical)
-                                }
-                        }.show()
-                }
-                AegisComponents.addButton(card, "Recover with my recovery code") {
-                    val codeInput = EditText(c).apply {
-                        hint = "64-character recovery code"
-                        inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                            android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-                        setTextColor(AegisDesign.text)
-                    }
-                    android.app.AlertDialog.Builder(c)
-                        .setTitle("USER-CONTROLLED RECOVERY")
-                        .setMessage("Enter the recovery code you saved when creating this vault. AEGIS does not receive or transmit it.")
-                        .setView(codeInput)
-                        .setNegativeButton("Cancel", null)
-                        .setPositiveButton("Recover") { _, _ ->
-                            runCatching { store.recover(codeInput.text?.toString().orEmpty()) }
-                                .onSuccess {
-                                    noteInput.setText(it)
-                                    status.text = "RECOVERED • DEVICE KEY RE-WRAPPED"
-                                    status.setTextColor(AegisDesign.success)
-                                }
-                                .onFailure { error ->
-                                    status.text = error.message ?: "Recovery failed."
-                                    status.setTextColor(AegisDesign.critical)
-                                }
-                        }.show()
-                }
-                card.addView(AegisDesign.label(c,
-                    "Security limits: this first vault release stores one encrypted text note up to 10 MiB. It does not yet encrypt arbitrary attachments, sync across devices, provide biometric gating, or claim hardware-backed custody on every phone. Android Keystore security level must be independently verified on the target device.",
-                    11f, AegisDesign.secondaryText))
-                AegisComponents.addCard(page, card)
-            }
+            AegisDestination.ENCRYPTION ->
+                placeholder(c, page, "Personal vault cryptography and recovery remain feature-gated. No production vault key is generated or stored in this build.")
             AegisDestination.SETTINGS -> {
                 val card = AegisComponents.card(c, "LOCAL DATA & APP SETTINGS",
                     "Manage AEGIS data stored on this device and open Android's authoritative app controls.")
@@ -690,7 +554,7 @@ object AegisScreens {
                 placeholder(c, page, "AEGIS ONE local protection foundation. This build does not replace Android platform security or Google Play Protect.")
         }
 
-        return AegisScreen(page, posture, system, file, scan, scanLabel, apps, appProgress, appLabel, callRoleLabel, deviceAdminLabel)
+        return AegisScreen(page, posture, system, file, scan, scanLabel, apps, appProgress, appLabel, callRoleLabel)
     }
 
     private fun placeholder(c: Context, page: LinearLayout, message: String) {
