@@ -2,6 +2,7 @@ package org.akefadaka.aegis
 
 import android.telecom.Call
 import android.telecom.CallScreeningService
+import android.os.Build
 
 /**
  * Optional user-authorized call screening. It only rejects numbers the user
@@ -9,7 +10,8 @@ import android.telecom.CallScreeningService
  */
 class AegisCallScreeningService : CallScreeningService() {
     override fun onScreenCall(details: Call.Details) {
-        if (details.callDirection != Call.Details.DIRECTION_INCOMING) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+            details.callDirection != Call.Details.DIRECTION_INCOMING) {
             respondToCall(details, CallResponse.Builder().build())
             return
         }
