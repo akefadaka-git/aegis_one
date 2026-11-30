@@ -30,8 +30,11 @@ class AndroidPersonalVaultStore(context: Context) {
         require(!file.exists()) { "A Personal vault already exists on this device." }
         val bytes = note.toByteArray(Charsets.UTF_8)
         require(bytes.isNotEmpty()) { "Enter a note before creating the vault." }
-        val created = VaultCryptoEngine.create(bytes, protector)
-        bytes.fill(0)
+        val created = try {
+            VaultCryptoEngine.create(bytes, protector)
+        } finally {
+            bytes.fill(0)
+        }
         try {
             save(created.envelope)
             return created.recoveryCode
@@ -78,8 +81,18 @@ class AndroidPersonalVaultStore(context: Context) {
         val temporary = File(file.parentFile, file.name + ".tmp")
         try {
             temporary.outputStream().use { it.write(bytes); it.fd.sync() }
-            if (file.exists() && !file.delete()) error("Could not replace the encrypted vault file.")
-            if (!temporary.renameTo(file)) error("Could not commit the encrypted vault file.")
+            try {
+                java.nio.file.Files.move(
+                    temporary.toPath(), file.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                )
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                java.nio.file.Files.move(
+                    temporary.toPath(), file.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                )
+            }
         } finally {
             bytes.fill(0)
             if (temporary.exists()) temporary.delete()
