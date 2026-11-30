@@ -374,6 +374,14 @@ object AegisScreens {
             AegisDestination.SYSTEM -> {
                 val card = AegisComponents.card(c, "ANDROID SECURITY SIGNALS",
                     "Read-only device posture and configuration checks.")
+                card.addView(AegisDesign.label(c,
+                    "GOOGLE PLAY PROTECT: STATUS NOT EXPOSED TO THIRD-PARTY APPS BY A RELIABLE PUBLIC ANDROID API. Check the authoritative status in Google Play Store → profile → Play Protect.",
+                    11f, AegisDesign.warning))
+                AegisComponents.addButton(card, "Open Google Play Store") {
+                    val launch = c.packageManager.getLaunchIntentForPackage("com.android.vending")
+                    if (launch != null) runCatching { c.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    else runCatching { c.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }
                 AegisComponents.addButton(card, "Refresh system check", onSystem)
                 system = AegisDesign.label(c, "Collecting available signals…", 12f, AegisDesign.text)
                 card.addView(system)
