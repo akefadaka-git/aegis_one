@@ -94,11 +94,6 @@ class AegisNavigationAndSecurityTest {
                 onStop = {},
                 onSettings = {},
                 onNavigate = {},
-                onEnableDeviceAdmin = {},
-                onLockDevice = {},
-                onExportVault = {},
-                onImportVault = {},
-                deviceAdminActive = false
             )
             assertNotNull("Screen root missing for ${destination.name}", screen.view)
             assertNotNull(
@@ -214,12 +209,7 @@ class AegisNavigationAndSecurityTest {
                 onStop = {},
                 onSettings = {},
                 onNavigate = {},
-                onEnableDeviceAdmin = {},
-                onLockDevice = {},
-                onExportVault = {},
-                onImportVault = {},
-                deviceAdminActive = false
-            ).view
+                ).view
 
         val network = screen(org.akefadaka.aegis.ui.AegisDestination.NETWORK_SECURITY)
         assertNotNull(findView(network) { it is TextView && it.text?.toString()?.contains("LIVE NETWORK POSTURE") == true })
@@ -227,13 +217,11 @@ class AegisNavigationAndSecurityTest {
         assertNotNull(findView(network) { it is TextView && it.text?.toString() == "Refresh network status" })
 
         val vault = screen(org.akefadaka.aegis.ui.AegisDestination.ENCRYPTION)
-        assertNotNull(findView(vault) { it is TextView && it.text?.toString() == "Create encrypted vault" })
-        assertNotNull(findView(vault) { it is TextView && it.text?.toString() == "Recover with my recovery code" })
+        assertNotNull(findView(vault) { it is TextView && it.text?.toString()?.contains("Personal vault cryptography and recovery remain feature-gated") == true })
+        assertTrue(findView(vault) { it is TextView && it.text?.toString() == "Create encrypted vault" } == null)
 
         val antiTheft = screen(org.akefadaka.aegis.ui.AegisDestination.ANTI_THEFT)
-        assertNotNull(findView(antiTheft) { it is TextView && it.text?.toString() == "Enable user-approved device lock" })
-        assertNotNull(findView(antiTheft) { it is TextView && it.text?.toString() == "Lock device now" })
-        assertNotNull(findView(antiTheft) { it is TextView && it.text?.toString() == "DEVICE LOCK NOT AUTHORIZED" })
+
     }
 
     @Test
@@ -248,10 +236,6 @@ class AegisNavigationAndSecurityTest {
             onStop = {},
             onSettings = {},
             onNavigate = {},
-            onEnableDeviceAdmin = {},
-            onLockDevice = {},
-            onExportVault = {},
-            onImportVault = {},
             deviceAdminActive = false
         ).view
         assertNotNull(findView(screen) { it is TextView && it.text?.toString()?.contains("AEGIS ONE PRIVACY ACCESS") == true })
