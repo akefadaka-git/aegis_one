@@ -64,6 +64,30 @@ class AndroidPersonalVaultStore(context: Context) {
     }
 
     @Synchronized
+    fun exportEncrypted(): ByteArray {
+        require(exists()) { "No encrypted Personal vault is available to export." }
+        return file.readBytes().also {
+            require(it.size <= MAX_ENVELOPE_BYTES) { "Encrypted vault exceeds its export limit." }
+        }
+    }
+
+    @Synchronized
+    fun importEncrypted(encryptedFile: ByteArray, recoveryCode: String): String {
+        require(encryptedFile.size in 1..MAX_ENVELOPE_BYTES) { "Invalid encrypted vault export size." }
+        val imported = VaultEnvelopeCodec.decode(encryptedFile)
+        val (updated, plaintext) = VaultCryptoEngine.recover(imported, recoveryCode, protector)
+        try {
+            save(updated)
+            return plaintext.toString(Charsets.UTF_8)
+        } catch (error: Throwable) {
+            protector.delete(imported.id)
+            throw error
+        } finally {
+            plaintext.fill(0)
+        }
+    }
+
+    @Synchronized
     fun replace(note: String) {
         require(note.isNotEmpty()) { "Enter a note before saving." }
         val envelope = load()
