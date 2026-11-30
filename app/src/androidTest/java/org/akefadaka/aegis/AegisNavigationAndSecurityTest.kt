@@ -65,6 +65,50 @@ class AegisNavigationAndSecurityTest {
     }
 
     @Test
+    fun brandMarkReturnsHomeAndBackRestoresPreviousScreen() {
+        val current = launch()
+        clickText(current, "System security")
+        assertTrue(findText(current, "ANDROID SECURITY SIGNALS") != null)
+        val home = findView(current.window.decorView) {
+            it.contentDescription?.toString() == "AEGIS ONE home"
+        } ?: throw AssertionError("Brand home action was not exposed")
+        instrumentation.runOnMainSync { home.performClick() }
+        instrumentation.waitForIdleSync()
+        assertTrue("Brand mark did not return to dashboard", findText(current, "Security dashboard") != null)
+        instrumentation.runOnMainSync { current.onBackPressed() }
+        instrumentation.waitForIdleSync()
+        assertTrue("Back did not restore the prior screen", findText(current, "ANDROID SECURITY SIGNALS") != null)
+    }
+
+    @Test
+    fun everyNavigationDestinationInflatesWithoutCrashing() {
+        val context = instrumentation.targetContext
+        org.akefadaka.aegis.ui.AegisDestination.values().forEach { destination ->
+            val screen = org.akefadaka.aegis.ui.AegisScreens.create(
+                c = context,
+                d = destination,
+                onSystem = {},
+                onChoose = {},
+                onApps = {},
+                onAlarm = {},
+                onStop = {},
+                onSettings = {},
+                onNavigate = {},
+                onEnableDeviceAdmin = {},
+                onLockDevice = {},
+                onExportVault = {},
+                onImportVault = {},
+                deviceAdminActive = false
+            )
+            assertNotNull("Screen root missing for ${destination.name}", screen.view)
+            assertNotNull(
+                "Page title missing for ${destination.name}",
+                findView(screen.view) { it is TextView && it.text?.toString() == destination.title }
+            )
+        }
+    }
+
+    @Test
     fun systemSecurityCheckProducesObservableDeviceSignals() {
         val current = launch()
         clickText(current, "System security")
