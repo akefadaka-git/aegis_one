@@ -25,7 +25,7 @@ object AndroidApkInspector {
 
     fun inspect(context: Context, uri: Uri): ApkInspection {
         val temporary = File.createTempFile("aegis-apk-", ".apk", context.cacheDir)
-        try {
+        return try {
             var copied = 0L
             context.contentResolver.openInputStream(uri)?.use { input ->
                 temporary.outputStream().use { output ->
