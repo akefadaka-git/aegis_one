@@ -1,6 +1,10 @@
 package org.akefadaka.aegis.ui
 
+import android.app.Activity
+import android.app.role.RoleManager
 import android.content.Context
+import android.content.Intent
+import android.os.Build
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -217,6 +221,86 @@ object AegisScreens {
                     }
                 }
                 AegisComponents.addCard(page, card)
+
+                val callCard = AegisComponents.card(c, "OPTIONAL CALL SCREENING",
+                    "Blocks only phone numbers you explicitly add. Android controls the screening role.")
+                val callStatus = AegisComponents.status(c, "CALL SCREENING ROLE NOT CHECKED")
+                callCard.addView(callStatus)
+                AegisComponents.addButton(callCard, "Enable / check Android call-screening role") {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                        callStatus.text = "Call screening role requires Android 10 or later."
+                    } else {
+                        val manager = c.getSystemService(RoleManager::class.java)
+                        when {
+                            manager == null || !manager.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) ->
+                                callStatus.text = "This Android device does not expose the call-screening role."
+                            manager.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) ->
+                                callStatus.text = "ACTIVE • Only your local blocked-number list is enforced."
+                            else -> {
+                                callStatus.text = "Approve the Android role request to activate screening."
+                                (c as? Activity)?.startActivityForResult(
+                                    manager.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING),
+                                    4208
+                                )
+                            }
+                        }
+                    }
+                }
+                val blockedInput = EditText(c).apply {
+                    hint = "Phone number in international format (+251...)"
+                    textSize = 14f
+                    setSingleLine(true)
+                    setTextColor(AegisDesign.text)
+                    setHintTextColor(AegisDesign.mutedText)
+                    setPadding(AegisDesign.dp(c, 12), AegisDesign.dp(c, 12),
+                        AegisDesign.dp(c, 12), AegisDesign.dp(c, 12))
+                    background = AegisDesign.panel(c)
+                    inputType = android.text.InputType.TYPE_CLASS_PHONE
+                }
+                callCard.addView(blockedInput)
+                val blockedList = AegisDesign.label(c, "", 11f, AegisDesign.secondaryText)
+                fun refreshBlockedList() {
+                    val numbers = c.getSharedPreferences(
+                        org.akefadaka.aegis.AegisCallScreeningService.PREFERENCES, Context.MODE_PRIVATE
+                    ).getStringSet(
+                        org.akefadaka.aegis.AegisCallScreeningService.BLOCKED_NUMBERS, emptySet()
+                    ).orEmpty().sorted()
+                    blockedList.text = if (numbers.isEmpty()) "No blocked numbers configured." else
+                        "BLOCKED NUMBERS\n" + numbers.joinToString("\n")
+                }
+                AegisComponents.addButton(callCard, "Add number to local block list") {
+                    val normalized = blockedInput.text?.toString().orEmpty().trim().replace(Regex("[^0-9+]"), "")
+                    val digits = normalized.count { it.isDigit() }
+                    if (digits !in 7..15 || normalized.count { it == '+' } > 1 ||
+                        (normalized.contains('+') && !normalized.startsWith('+'))) {
+                        blockedList.text = "Enter a valid phone number with 7–15 digits."
+                    } else {
+                        val prefs = c.getSharedPreferences(
+                            org.akefadaka.aegis.AegisCallScreeningService.PREFERENCES, Context.MODE_PRIVATE
+                        )
+                        val updated = prefs.getStringSet(
+                            org.akefadaka.aegis.AegisCallScreeningService.BLOCKED_NUMBERS, emptySet()
+                        ).orEmpty().toMutableSet()
+                        updated.add(normalized)
+                        prefs.edit().putStringSet(
+                            org.akefadaka.aegis.AegisCallScreeningService.BLOCKED_NUMBERS, updated
+                        ).apply()
+                        blockedInput.text?.clear()
+                        refreshBlockedList()
+                    }
+                }
+                AegisComponents.addButton(callCard, "Clear blocked-number list") {
+                    c.getSharedPreferences(
+                        org.akefadaka.aegis.AegisCallScreeningService.PREFERENCES, Context.MODE_PRIVATE
+                    ).edit().remove(org.akefadaka.aegis.AegisCallScreeningService.BLOCKED_NUMBERS).apply()
+                    refreshBlockedList()
+                }
+                callCard.addView(blockedList)
+                callCard.addView(AegisDesign.label(c,
+                    "Calls are not inspected until you grant the Android role. Only exact normalized number matches are rejected. SMS is never read or filtered.",
+                    11f, AegisDesign.secondaryText))
+                refreshBlockedList()
+                AegisComponents.addCard(page, callCard)
             }
 
             AegisDestination.SYSTEM -> {
