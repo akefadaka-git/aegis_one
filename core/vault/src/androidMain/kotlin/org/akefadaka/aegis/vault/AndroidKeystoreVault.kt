@@ -16,11 +16,18 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Android-only cryptographic core. It stores only a non-exportable wrapping key
- * in Android Keystore; DEKs and recovery-derived keys exist only transiently.
- * Callers must persist the returned authenticated envelope and ciphertext.
+ * Android-only cryptographic core. The installation namespace isolates local
+ * Keystore aliases between installations; it is an opaque, non-secret ID.
  */
-class AndroidKeystoreVault {
+class AndroidKeystoreVault(
+    private val installationNamespace: String = DEFAULT_TEST_NAMESPACE
+) {
+    init {
+        require(installationNamespace.matches(Regex("[a-f0-9]{32}"))) {
+            "Installation namespace must be a 128-bit lowercase hex identifier"
+        }
+    }
+
     data class Created(val envelope: ByteArray, val recoveryCode: String, val vaultId: String)
 
     fun create(): Created {
@@ -34,7 +41,7 @@ class AndroidKeystoreVault {
         try {
             val localKey = getOrCreateDeviceKey(id)
             val deviceWrap = encrypt(localKey, dekBytes, aad(id, "device-wrap"))
-            val recoveryKeyBytes = hkdfSha256(recoveryBytes, salt, "AEGIS-PERSONAL-VAULT-RECOVERY-v1".toByteArray())
+            val recoveryKeyBytes = hkdfSha256(recoveryBytes, salt, RECOVERY_INFO)
             try {
                 val recoveryKey = SecretKeySpec(recoveryKeyBytes, "AES")
                 val recoveryWrap = encrypt(recoveryKey, dekBytes, aad(id, "recovery-wrap"))
@@ -49,45 +56,58 @@ class AndroidKeystoreVault {
         }
     }
 
-    fun encryptPayload(envelopeBytes: ByteArray, plaintext: ByteArray): ByteArray {
+    /** Encrypts one record. Record IDs are opaque 256-bit lowercase hex values. */
+    fun encryptPayload(envelopeBytes: ByteArray, recordId: String, plaintext: ByteArray): ByteArray {
+        requireRecordId(recordId)
         val envelope = Envelope.decode(envelopeBytes)
         val dek = unwrapDeviceDek(envelope)
         return try {
-            val encrypted = encrypt(SecretKeySpec(dek, "AES"), plaintext, aad(envelope.id, "payload"))
+            val encrypted = encrypt(SecretKeySpec(dek, "AES"), plaintext, aad(envelope.id, "payload", recordId))
             encrypted.first + encrypted.second
         } finally { dek.fill(0) }
     }
 
-    fun decryptPayload(envelopeBytes: ByteArray, ciphertext: ByteArray): ByteArray {
+    fun decryptPayload(envelopeBytes: ByteArray, recordId: String, ciphertext: ByteArray): ByteArray {
+        requireRecordId(recordId)
         require(ciphertext.size >= NONCE_BYTES + TAG_BYTES) { "Ciphertext is truncated" }
         val envelope = Envelope.decode(envelopeBytes)
         val dek = unwrapDeviceDek(envelope)
         return try {
             decrypt(SecretKeySpec(dek, "AES"), ciphertext.copyOfRange(0, NONCE_BYTES),
-                ciphertext.copyOfRange(NONCE_BYTES, ciphertext.size), aad(envelope.id, "payload"))
+                ciphertext.copyOfRange(NONCE_BYTES, ciphertext.size), aad(envelope.id, "payload", recordId))
         } finally { dek.fill(0) }
     }
 
-    /** Re-wraps the same DEK for this installation; recovery remains user-controlled. */
+    /** Compatibility helpers for the original single-record synthetic test contract. */
+    fun encryptPayload(envelopeBytes: ByteArray, plaintext: ByteArray): ByteArray =
+        encryptPayload(envelopeBytes, DEFAULT_RECORD_ID, plaintext)
+
+    fun decryptPayload(envelopeBytes: ByteArray, ciphertext: ByteArray): ByteArray =
+        decryptPayload(envelopeBytes, DEFAULT_RECORD_ID, ciphertext)
+
+    /**
+     * Authenticates the user recovery wrap and creates a fresh installation-local
+     * Keystore wrap. The source recovery wrap remains unchanged in the envelope.
+     */
     fun recoverAndRewrap(envelopeBytes: ByteArray, recoveryCode: String): ByteArray {
         val envelope = Envelope.decode(envelopeBytes)
         val recoveryBytes = try {
             android.util.Base64.decode(recoveryCode, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP)
         } catch (_: IllegalArgumentException) { throw SecurityException("Invalid recovery code") }
-        require(recoveryBytes.size == 32) { "Invalid recovery code length" }
-        val recoveryKeyBytes = hkdfSha256(recoveryBytes, envelope.salt,
-            "AEGIS-PERSONAL-VAULT-RECOVERY-v1".toByteArray())
-        recoveryBytes.fill(0)
         try {
-            val dek = decrypt(SecretKeySpec(recoveryKeyBytes, "AES"), envelope.recoveryNonce,
-                envelope.recoveryWrappedDek, aad(envelope.id, "recovery-wrap"))
+            require(recoveryBytes.size == 32) { "Invalid recovery code length" }
+            val recoveryKeyBytes = hkdfSha256(recoveryBytes, envelope.salt, RECOVERY_INFO)
             try {
-                val local = getOrCreateDeviceKey(envelope.id)
-                val wrapped = encrypt(local, dek, aad(envelope.id, "device-wrap"))
-                return Envelope(envelope.id, envelope.salt, wrapped.first, wrapped.second,
-                    envelope.recoveryNonce, envelope.recoveryWrappedDek).encode()
-            } finally { dek.fill(0) }
-        } finally { recoveryKeyBytes.fill(0) }
+                val dek = decrypt(SecretKeySpec(recoveryKeyBytes, "AES"), envelope.recoveryNonce,
+                    envelope.recoveryWrappedDek, aad(envelope.id, "recovery-wrap"))
+                try {
+                    val local = getOrCreateDeviceKey(envelope.id)
+                    val wrapped = encrypt(local, dek, aad(envelope.id, "device-wrap"))
+                    return Envelope(envelope.id, envelope.salt, wrapped.first, wrapped.second,
+                        envelope.recoveryNonce, envelope.recoveryWrappedDek).encode()
+                } finally { dek.fill(0) }
+            } finally { recoveryKeyBytes.fill(0) }
+        } finally { recoveryBytes.fill(0) }
     }
 
     fun deleteLocalCustody(vaultId: String) {
@@ -131,7 +151,7 @@ class AndroidKeystoreVault {
                 val input = DataInputStream(ByteArrayInputStream(bytes))
                 val magic = ByteArray(MAGIC.size).also(input::readFully)
                 require(magic.contentEquals(MAGIC)) { "Invalid envelope magic" }
-                require(input.readInt() == VERSION) { "Unsupported or rolled-back envelope version" }
+                require(input.readInt() == VERSION) { "Unsupported envelope version" }
                 val id = ByteArray(64).also(input::readFully).toString(Charsets.US_ASCII)
                 require(id.matches(Regex("[a-f0-9]{64}"))) { "Invalid vault identifier" }
                 val salt = ByteArray(16).also(input::readFully)
@@ -153,7 +173,7 @@ class AndroidKeystoreVault {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key)
         cipher.updateAAD(aad)
-        return cipher.iv to cipher.doFinal(plain)
+        return cipher.iv.copyOf() to cipher.doFinal(plain)
     }
 
     private fun decrypt(key: SecretKey, nonce: ByteArray, cipherText: ByteArray, aad: ByteArray): ByteArray {
@@ -176,19 +196,26 @@ class AndroidKeystoreVault {
         } finally { prk.fill(0) }
     }
 
-    private fun aad(id: String, purpose: String) =
-        "AEGIS-PERSONAL-VAULT|v1|$id|$purpose".toByteArray(Charsets.UTF_8)
-    private fun alias(id: String) = "aegis.personal.vault.$id"
+    private fun aad(id: String, purpose: String, recordId: String = "-") =
+        "AEGIS-PERSONAL-VAULT|v1|AES-256-GCM|$id|$purpose|$recordId".toByteArray(Charsets.UTF_8)
+
+    private fun alias(id: String) = "aegis.personal.vault.$installationNamespace.$id"
+    private fun requireRecordId(value: String) {
+        require(value.matches(Regex("[a-f0-9]{64}"))) { "Record ID must be an opaque 256-bit lowercase hex identifier" }
+    }
     private fun randomBytes(size: Int) = ByteArray(size).also(SecureRandom()::nextBytes)
     private fun ByteArray.toHex() = joinToString("") { "%02x".format(it) }
 
     companion object {
         private val MAGIC = "AGVLT001".toByteArray(Charsets.US_ASCII)
+        private val RECOVERY_INFO = "AEGIS-PERSONAL-VAULT-RECOVERY-v1".toByteArray()
         private const val VERSION = 1
         private const val NONCE_BYTES = 12
         private const val TAG_BYTES = 16
         private const val WRAPPED_DEK_BYTES = 48
         private const val MIN_ENVELOPE_BYTES = 8 + 4 + 64 + 16 + 12 + 4 + 48 + 12 + 4 + 48
         private const val MAX_ENVELOPE_BYTES = MIN_ENVELOPE_BYTES
+        private const val DEFAULT_TEST_NAMESPACE = "00000000000000000000000000000000"
+        private const val DEFAULT_RECORD_ID = "0000000000000000000000000000000000000000000000000000000000000000"
     }
 }
