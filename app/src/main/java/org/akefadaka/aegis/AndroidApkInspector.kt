@@ -41,7 +41,13 @@ object AndroidApkInspector {
             } ?: error("Android could not open the selected APK.")
 
             require(copied > 0L) { "The selected APK is empty." }
-            val flags = PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNING_CERTIFICATES
+            val signingFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                @Suppress("DEPRECATION")
+                PackageManager.GET_SIGNATURES
+            }
+            val flags = PackageManager.GET_PERMISSIONS or signingFlag
             val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 context.packageManager.getPackageArchiveInfo(
                     temporary.absolutePath,
