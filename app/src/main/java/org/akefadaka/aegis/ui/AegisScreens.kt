@@ -29,7 +29,8 @@ data class AegisScreen(
     val appResults: TextView? = null,
     val appProgress: ProgressBar? = null,
     val appStatus: TextView? = null,
-    val callRoleStatus: TextView? = null
+    val callRoleStatus: TextView? = null,
+    val deviceAdminStatus: TextView? = null
 )
 
 object AegisScreens {
@@ -59,6 +60,7 @@ object AegisScreens {
         var appProgress: ProgressBar? = null
         var appLabel: TextView? = null
         var callRoleLabel: TextView? = null
+        var deviceAdminLabel: TextView? = null
 
         page.addView(AegisDesign.label(c, "AEGIS SECURITY / " + d.shortLabel.uppercase(), 9f, AegisDesign.primary, true))
         page.addView(AegisDesign.label(c, d.title, 26f, AegisDesign.text, true))
@@ -386,9 +388,10 @@ object AegisScreens {
             AegisDestination.ANTI_THEFT -> {
                 val card = AegisComponents.card(c, "DEVICE RECOVERY & LOCK",
                     "Local, user-triggered anti-theft actions. No covert location tracking, remote wipe, or background surveillance.")
-                card.addView(AegisDesign.pill(c,
+                deviceAdminLabel = AegisDesign.pill(c,
                     if (deviceAdminActive) "DEVICE LOCK AUTHORIZED" else "DEVICE LOCK NOT AUTHORIZED",
-                    if (deviceAdminActive) AegisDesign.success else AegisDesign.warning))
+                    if (deviceAdminActive) AegisDesign.success else AegisDesign.warning)
+                card.addView(deviceAdminLabel)
                 card.addView(AegisDesign.label(c,
                     "AEGIS requests only Android's force-lock policy. Android displays the authorization prompt. Device wipe, password reset and policy changes are not requested.",
                     12f, AegisDesign.secondaryText))
@@ -682,7 +685,7 @@ object AegisScreens {
                 placeholder(c, page, "AEGIS ONE local protection foundation. This build does not replace Android platform security or Google Play Protect.")
         }
 
-        return AegisScreen(page, posture, system, file, scan, scanLabel, apps, appProgress, appLabel, callRoleLabel)
+        return AegisScreen(page, posture, system, file, scan, scanLabel, apps, appProgress, appLabel, callRoleLabel, deviceAdminLabel)
     }
 
     private fun placeholder(c: Context, page: LinearLayout, message: String) {
