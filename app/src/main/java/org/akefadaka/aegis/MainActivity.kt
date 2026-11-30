@@ -331,6 +331,8 @@ class MainActivity : Activity() {
                     appendLine("File: ${result.fileName}")
                     appendLine("Bytes inspected: ${result.bytesScanned}")
                     appendLine("SHA-256: ${result.sha256}")
+                    appendLine("Signature matches: ${result.signatureMatches.size}")
+                    result.signatureMatches.forEach { appendLine("• ${it.ruleId}: ${it.label}") }
                     if (result.findings.isEmpty()) appendLine("No configured local rule matched. This does not prove the file is safe.")
                     else result.findings.forEach { appendLine("• " + it) }
                     append("Inspection is local-only; no cloud reputation or full malware signature database is configured.")
