@@ -116,7 +116,7 @@ class AndroidKeystoreVault(
         require(vaultId.matches(Regex("[a-f0-9]{64}")))
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val prefix = aliasPrefix(vaultId)
-        store.aliases().toList().filter { it.startsWith(prefix) }.forEach(store::deleteEntry)
+        store.aliases().asSequence().filter { it.startsWith(prefix) }.forEach(store::deleteEntry)
     }
 
     private fun unwrapDeviceDek(e: Envelope): ByteArray =
