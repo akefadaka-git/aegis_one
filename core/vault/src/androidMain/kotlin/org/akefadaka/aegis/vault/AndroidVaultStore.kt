@@ -240,7 +240,7 @@ class AndroidVaultStore(
         val ENVELOPE_MAGIC = "AGVLT002".toByteArray(Charsets.US_ASCII)
         const val VERSION = 1
         const val ID_BYTES = 64
-        const val ENVELOPE_BYTES = 236
+        const val ENVELOPE_BYTES = 232
         const val HEADER_BYTES = 8 + 4 + 4 + ENVELOPE_BYTES + 4
         const val MIN_CIPHERTEXT_BYTES = 12 + 16
         const val MAX_RECORD_BYTES = 16 * 1024 * 1024
