@@ -118,15 +118,21 @@ class AndroidVaultStore(
     private data class State(val envelope: ByteArray, val records: LinkedHashMap<String, ByteArray>)
 
     private fun readState(vaultId: String): State {
-        val file = vaultFile(vaultId).baseFile
-        require(file.isFile && file.length() in HEADER_BYTES.toLong()..MAX_CONTAINER_BYTES.toLong()) {
-            "Vault container is missing or exceeds size limit"
-        }
-        val input = AtomicFile(file).openRead()
+        // AtomicFile.openRead() first restores a valid backup after an interrupted write.
+        val input = vaultFile(vaultId).openRead()
         return input.use { stream ->
-            val bytes = stream.readBytes()
-            require(bytes.size <= MAX_CONTAINER_BYTES) { "Vault container exceeds size limit" }
-            decode(bytes).also { require(envelopeVaultId(it.envelope) == vaultId) { "Vault identifier mismatch" } }
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                total += count
+                require(total <= MAX_CONTAINER_BYTES) { "Vault container exceeds size limit" }
+                output.write(buffer, 0, count)
+            }
+            decode(output.toByteArray())
+                .also { require(envelopeVaultId(it.envelope) == vaultId) { "Vault identifier mismatch" } }
         }
     }
 
