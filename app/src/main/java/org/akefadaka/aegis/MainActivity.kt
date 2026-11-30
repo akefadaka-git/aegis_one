@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.admin.DevicePolicyManager
 import android.app.KeyguardManager
 import android.content.Context
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
@@ -83,8 +84,10 @@ class MainActivity : Activity() {
             val screen = AegisScreens.create(
                 this, destination,
                 ::runSystemCheck, ::chooseFile, ::reviewApps,
-                ::startAlarm, ::stopAlarm, ::openSecuritySettings
-            ) { next -> navigateTo(next) }
+                ::startAlarm, ::stopAlarm, ::openSecuritySettings,
+                { next -> navigateTo(next) },
+                ::enableDeviceLock, ::lockDeviceNow, isDeviceLockAuthorized()
+            )
 
             when (destination) {
                 AegisDestination.DASHBOARD -> postureText = screen.posture!!
@@ -534,6 +537,51 @@ class MainActivity : Activity() {
         val intent = Intent(Settings.ACTION_SECURITY_SETTINGS)
         runCatching { startActivity(intent) }.onFailure {
             startActivity(Intent(Settings.ACTION_SETTINGS))
+        }
+    }
+
+    private fun deviceAdminComponent(): ComponentName =
+        ComponentName(this, AegisDeviceAdminReceiver::class.java)
+
+    private fun isDeviceLockAuthorized(): Boolean = runCatching {
+        val manager = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+        manager.isAdminActive(deviceAdminComponent())
+    }.getOrDefault(false)
+
+    private fun enableDeviceLock() {
+        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+            putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, deviceAdminComponent())
+            putExtra(
+                DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                "AEGIS ONE can lock this device only when you explicitly choose Lock device now. It does not request remote wipe or password reset."
+            )
+        }
+        runCatching { startActivity(intent) }.onFailure {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Device lock authorization unavailable")
+                .setMessage(it.message ?: "Android could not open the device administrator approval screen.")
+                .setPositiveButton("OK", null)
+                .show()
+        }
+    }
+
+    private fun lockDeviceNow() {
+        val manager = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+        if (!isDeviceLockAuthorized()) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Authorization required")
+                .setMessage("Enable the user-approved device-lock policy first. Android will ask you to authorize it.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Review authorization") { _, _ -> enableDeviceLock() }
+                .show()
+            return
+        }
+        runCatching { manager.lockNow() }.onFailure {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Device lock failed")
+                .setMessage(it.message ?: "Android did not allow the device to be locked.")
+                .setPositiveButton("OK", null)
+                .show()
         }
     }
 
