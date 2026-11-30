@@ -244,15 +244,15 @@ class AegisNavigationAndSecurityTest {
 
     private fun clickText(root: Activity, exactText: String) {
         val target = findView(root.window.decorView) {
-            it is TextView && it.text?.toString() == exactText
-        } ?: throw AssertionError("Could not find clickable UI text: $exactText")
+            it is TextView && it.text?.toString() == exactText && it.isShown && it.isEnabled && it.isClickable
+        } ?: throw AssertionError("Could not find visible, enabled action button: $exactText")
         instrumentation.runOnMainSync { target.performClick() }
         instrumentation.waitForIdleSync()
     }
 
     private fun findText(root: Activity, exactOrPrefix: String): TextView? =
         findView(root.window.decorView) {
-            it is TextView && it.text?.toString()?.contains(exactOrPrefix) == true
+            it is TextView && it.isShown && it.text?.toString()?.contains(exactOrPrefix) == true
         } as? TextView
 
     private fun findView(root: View, predicate: (View) -> Boolean): View? {
