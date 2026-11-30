@@ -2,9 +2,11 @@ package org.akefadaka.aegis.ui
 
 import android.content.Context
 import android.view.View
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import org.akefadaka.aegis.SpamProtectionEngine
 
 data class AegisScreen(
     val view: View,
@@ -140,6 +142,79 @@ object AegisScreens {
                 card.addView(appProgress)
                 card.addView(appLabel)
                 card.addView(apps)
+                AegisComponents.addCard(page, card)
+            }
+
+            AegisDestination.SPAM_PROTECTION -> {
+                val card = AegisComponents.card(c, "MESSAGE & LINK SAFETY",
+                    "Analyze text you choose to paste. Nothing is read from SMS, notifications, or other apps.")
+                card.addView(AegisDesign.label(c,
+                    "Checks urgency, credential requests, payment pressure, impersonation language, and suspicious URL structure. Analysis is offline and heuristic; it cannot confirm whether a sender or website is genuine.",
+                    12f, AegisDesign.secondaryText))
+                val messageInput = EditText(c).apply {
+                    hint = "Paste a suspicious message or link here"
+                    textSize = 14f
+                    minLines = 5
+                    maxLines = 10
+                    gravity = android.view.Gravity.TOP or android.view.Gravity.START
+                    setTextColor(AegisDesign.text)
+                    setHintTextColor(AegisDesign.mutedText)
+                    setPadding(AegisDesign.dp(c, 12), AegisDesign.dp(c, 12),
+                        AegisDesign.dp(c, 12), AegisDesign.dp(c, 12))
+                    background = AegisDesign.panel(c)
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                        android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                        android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                }
+                val result = AegisDesign.label(c, "No message analyzed yet.", 12f, AegisDesign.text)
+                card.addView(messageInput, LinearLayout.LayoutParams(-1, -2).apply {
+                    topMargin = AegisDesign.dp(c, 10)
+                    bottomMargin = AegisDesign.dp(c, 8)
+                })
+                AegisComponents.addButton(card, "Analyze message locally") {
+                    val value = messageInput.text?.toString().orEmpty().trim()
+                    if (value.isBlank()) {
+                        result.text = "Enter or paste message text before analysis."
+                    } else {
+                        val analysis = SpamProtectionEngine.analyze(value)
+                        val color = when (analysis.risk) {
+                            org.akefadaka.aegis.MessageRisk.HIGH -> AegisDesign.critical
+                            org.akefadaka.aegis.MessageRisk.REVIEW -> AegisDesign.warning
+                            org.akefadaka.aegis.MessageRisk.LOW -> AegisDesign.success
+                        }
+                        result.setTextColor(color)
+                        result.text = buildString {
+                            appendLine("RISK: " + analysis.risk.name + " • SCORE: " + analysis.score + "/100")
+                            appendLine()
+                            appendLine("WHY THIS WAS FLAGGED")
+                            analysis.reasons.forEach { appendLine("• " + it) }
+                            if (analysis.urls.isNotEmpty()) {
+                                appendLine()
+                                appendLine("LINKS FOUND")
+                                analysis.urls.forEach { appendLine("• " + it) }
+                            }
+                            appendLine()
+                            append("Do not share passwords, PINs, OTPs, or recovery codes. Verify requests through a known official channel.")
+                        }
+                        val prefs = c.getSharedPreferences("aegis_spam_history", Context.MODE_PRIVATE)
+                        val oldHistory = prefs.getString("entries", "").orEmpty()
+                        val entry = System.currentTimeMillis().toString() + "|" +
+                            analysis.risk.name + "|" + value.replace("\n", " ").take(180)
+                        prefs.edit().putString("entries", (entry + "\n" + oldHistory)
+                            .lines().take(30).joinToString("\n")).apply()
+                    }
+                }
+                card.addView(result)
+                val history = c.getSharedPreferences("aegis_spam_history", Context.MODE_PRIVATE)
+                    .getString("entries", "").orEmpty()
+                if (history.isNotBlank()) {
+                    card.addView(AegisDesign.label(c, "RECENT LOCAL ANALYSES", 10f, AegisDesign.info, true))
+                    history.lines().take(10).forEach { line ->
+                        val parts = line.split("|", limit = 3)
+                        if (parts.size == 3) card.addView(AegisDesign.label(c,
+                            parts[1] + " • " + parts[2], 11f, AegisDesign.secondaryText))
+                    }
+                }
                 AegisComponents.addCard(page, card)
             }
 
