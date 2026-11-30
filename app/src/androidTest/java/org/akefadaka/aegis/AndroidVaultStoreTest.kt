@@ -53,7 +53,12 @@ class AndroidVaultStoreTest {
             val replacement = "target-device-local update".toByteArray()
             target.putRecord(created.vaultId, recordId, replacement)
             assertThrows(Exception::class.java) {
-                target.importCiphertextOnly(exported, "not-a-valid-recovery-code")
+                target.importCiphertextOnly(exported, created.recoveryCode)
+            }
+            assertArrayEquals("An unconfirmed replacement must preserve destination data",
+                replacement, target.getRecord(created.vaultId, recordId))
+            assertThrows(Exception::class.java) {
+                target.importCiphertextOnly(exported, "not-a-valid-recovery-code", replaceExisting = true)
             }
             assertEquals("Failed recovery must not leak a new Keystore alias", 1,
                 localAliasCount(created.vaultId, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"))
@@ -62,7 +67,7 @@ class AndroidVaultStoreTest {
 
             val tampered = exported.copyOf().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() }
             assertThrows(Exception::class.java) {
-                target.importCiphertextOnly(tampered, created.recoveryCode)
+                target.importCiphertextOnly(tampered, created.recoveryCode, replaceExisting = true)
             }
             assertEquals("Tampered import must not leak a new Keystore alias", 1,
                 localAliasCount(created.vaultId, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"))

@@ -84,15 +84,23 @@ class AndroidVaultStore(
      * the destination container. A wrong code or tampered record leaves old state intact.
      */
     @Synchronized
-    fun importCiphertextOnly(packageBytes: ByteArray, recoveryCode: String): String {
+    fun importCiphertextOnly(
+        packageBytes: ByteArray,
+        recoveryCode: String,
+        replaceExisting: Boolean = false
+    ): String {
         require(packageBytes.size in HEADER_BYTES..MAX_CONTAINER_BYTES) { "Invalid vault export size" }
         val imported = decode(packageBytes)
         val vaultId = envelopeVaultId(imported.envelope)
+        val destination = vaultFile(vaultId)
+        require(!destination.baseFile.exists() || replaceExisting) {
+            "Replacing an existing vault requires explicit confirmation"
+        }
         // Recovery authenticates all ciphertext before creating a receiving-device key.
         val localEnvelope = engine.recoverAndRewrap(imported.envelope, recoveryCode, imported.records)
         val localState = State(localEnvelope, imported.records)
         try {
-            writeAtomic(vaultFile(vaultId), encode(localState))
+            writeAtomic(destination, encode(localState))
         } catch (failure: Throwable) {
             // A failed durable write must not leave an orphaned newly-created key.
             runCatching { engine.deleteLocalCustodyForEnvelope(localEnvelope) }
