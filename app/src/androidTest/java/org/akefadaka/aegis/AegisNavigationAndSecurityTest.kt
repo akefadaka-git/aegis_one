@@ -170,6 +170,8 @@ class AegisNavigationAndSecurityTest {
                 onNavigate = {},
                 onEnableDeviceAdmin = {},
                 onLockDevice = {},
+                onExportVault = {},
+                onImportVault = {},
                 deviceAdminActive = false
             ).view
 
@@ -200,6 +202,8 @@ class AegisNavigationAndSecurityTest {
             onNavigate = {},
             onEnableDeviceAdmin = {},
             onLockDevice = {},
+            onExportVault = {},
+            onImportVault = {},
             deviceAdminActive = false
         ).view
         assertNotNull(findView(screen) { it is TextView && it.text?.toString()?.contains("AEGIS ONE PRIVACY ACCESS") == true })
