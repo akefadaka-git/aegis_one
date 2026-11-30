@@ -2,7 +2,6 @@ package org.akefadaka.aegis.vault
 
 import android.content.Context
 import android.util.AtomicFile
-import android.util.Base64
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -17,13 +16,15 @@ import java.security.SecureRandom
  * AES-GCM ciphertext records. Record identifiers are opaque random references.
  */
 class AndroidVaultStore(
-    context: Context
+    context: Context,
+    installationNamespaceOverride: String? = null,
+    storageDirectoryOverride: File? = null
 ) {
     data class Created(val vaultId: String, val recoveryCode: String)
 
     private val appContext = context.applicationContext
-    private val root = File(appContext.noBackupFilesDir, "aegis-personal-vaults")
-    private val engine = AndroidKeystoreVault(installationNamespace(appContext))
+    private val root = storageDirectoryOverride ?: File(appContext.noBackupFilesDir, "aegis-personal-vaults")
+    private val engine = AndroidKeystoreVault(installationNamespaceOverride ?: installationNamespace(appContext))
 
     init {
         check(root.exists() || root.mkdirs()) { "Unable to initialize private vault storage" }
@@ -108,7 +109,11 @@ class AndroidVaultStore(
     private data class State(val envelope: ByteArray, val records: LinkedHashMap<String, ByteArray>)
 
     private fun readState(vaultId: String): State {
-        val input = AtomicFile(vaultFile(vaultId)).openRead()
+        val file = vaultFile(vaultId).baseFile
+        require(file.isFile && file.length() in HEADER_BYTES.toLong()..MAX_CONTAINER_BYTES.toLong()) {
+            "Vault container is missing or exceeds size limit"
+        }
+        val input = AtomicFile(file).openRead()
         return input.use { stream ->
             val bytes = stream.readBytes()
             require(bytes.size <= MAX_CONTAINER_BYTES) { "Vault container exceeds size limit" }
@@ -118,8 +123,10 @@ class AndroidVaultStore(
 
     private fun encode(state: State): ByteArray {
         require(state.records.size <= MAX_RECORDS) { "Too many vault records" }
-        val envelopeId = envelopeVaultId(state.envelope)
-        val output = ByteArrayOutputStream()
+        envelopeVaultId(state.envelope)
+        val estimatedSize = HEADER_BYTES + state.records.entries.sumOf { ID_BYTES + 4 + it.value.size }
+        require(estimatedSize <= MAX_CONTAINER_BYTES) { "Vault container exceeds size limit" }
+        val output = ByteArrayOutputStream(estimatedSize)
         DataOutputStream(output).use { out ->
             out.write(MAGIC)
             out.writeInt(VERSION)
@@ -206,10 +213,7 @@ class AndroidVaultStore(
             return existing
         }
         val bytes = ByteArray(16).also(SecureRandom()::nextBytes)
-        val generated = Base64.encodeToString(bytes, Base64.NO_WRAP or Base64.NO_PADDING)
-            .let { android.util.Base64.encodeToString(bytes, Base64.NO_WRAP or Base64.NO_PADDING) }
-            .toByteArray(Charsets.US_ASCII)
-            .joinToString("") { "%02x".format(it) }
+        val generated = bytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
         bytes.fill(0)
         val output = file.startWrite()
         try {
@@ -228,7 +232,7 @@ class AndroidVaultStore(
         val ENVELOPE_MAGIC = "AGVLT001".toByteArray(Charsets.US_ASCII)
         const val VERSION = 1
         const val ID_BYTES = 64
-        const val ENVELOPE_BYTES = 224
+        const val ENVELOPE_BYTES = 220
         const val HEADER_BYTES = 8 + 4 + 4 + ENVELOPE_BYTES + 4
         const val MIN_CIPHERTEXT_BYTES = 12 + 16
         const val MAX_RECORD_BYTES = 16 * 1024 * 1024
