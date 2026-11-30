@@ -445,8 +445,17 @@ class MainActivity : Activity() {
                                 append("Declarations are not proof of misuse or malware. Android may restrict which installed packages this app can see.")
                             }
                             android.app.AlertDialog.Builder(this@MainActivity)
-                                .setTitle(app.label).setMessage(message)
-                                .setPositiveButton("Close", null).show()
+                                .setTitle(app.label)
+                                .setMessage(message)
+                                .setNeutralButton("Open Android app settings") { _, _ ->
+                                    val settingsIntent = Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:" + app.packageName)
+                                    )
+                                    runCatching { startActivity(settingsIntent) }
+                                }
+                                .setPositiveButton("Close", null)
+                                .show()
                         }
                         parent?.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
                     }
