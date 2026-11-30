@@ -42,7 +42,10 @@ object AegisScreens {
         onAlarm: () -> Unit,
         onStop: () -> Unit,
         onSettings: () -> Unit,
-        onNavigate: (AegisDestination) -> Unit
+        onNavigate: (AegisDestination) -> Unit,
+        onEnableDeviceAdmin: () -> Unit,
+        onLockDevice: () -> Unit,
+        deviceAdminActive: Boolean
     ): AegisScreen {
         val page = AegisComponents.page(c)
         var posture: TextView? = null
@@ -379,11 +382,16 @@ object AegisScreens {
             }
 
             AegisDestination.ANTI_THEFT -> {
-                val card = AegisComponents.card(c, "USER-CONTROLLED ALARM",
-                    "Audible only while this app is open.")
+                val card = AegisComponents.card(c, "DEVICE RECOVERY & LOCK",
+                    "Local, user-triggered anti-theft actions. No covert location tracking, remote wipe, or background surveillance.")
+                card.addView(AegisDesign.pill(c,
+                    if (deviceAdminActive) "DEVICE LOCK AUTHORIZED" else "DEVICE LOCK NOT AUTHORIZED",
+                    if (deviceAdminActive) AegisDesign.success else AegisDesign.warning))
                 card.addView(AegisDesign.label(c,
-                    "No hidden tracking or remote lock/wipe is enabled. Use Android's native device-finding and lock-screen protections.",
+                    "AEGIS requests only Android's force-lock policy. Android displays the authorization prompt. Device wipe, password reset and policy changes are not requested.",
                     12f, AegisDesign.secondaryText))
+                AegisComponents.addButton(card, "Enable user-approved device lock", onEnableDeviceAdmin)
+                AegisComponents.addButton(card, "Lock device now", onLockDevice)
                 AegisComponents.addButton(card, "Sound alarm for 10 seconds", onAlarm)
                 AegisComponents.addButton(card, "Stop alarm", onStop)
                 AegisComponents.addButton(card, "Open Android security settings", onSettings)
