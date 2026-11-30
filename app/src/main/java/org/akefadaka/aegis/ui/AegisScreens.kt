@@ -93,7 +93,7 @@ object AegisScreens {
                     AegisDestination.FILE_SCAN to "User-selected file inspection",
                     AegisDestination.APP_SECURITY to "Launcher-visible app declarations",
                     AegisDestination.SPAM_PROTECTION to "Offline message and phishing analysis",
-                    AegisDestination.ANTI_THEFT to "Foreground alarm assistance"
+                    AegisDestination.ANTI_THEFT to "User-approved device lock and local alarm"
                 )
                 modules.forEach { (destination, description) ->
                     val tile = LinearLayout(c).apply {
