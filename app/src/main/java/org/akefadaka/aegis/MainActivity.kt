@@ -30,6 +30,7 @@ import android.widget.ImageView
 import android.content.res.ColorStateList
 import android.widget.ScrollView
 import android.widget.TextView
+import java.security.MessageDigest
 
 /**
  * Local-first consumer UI. Findings are tied to observable Android signals
@@ -379,7 +380,10 @@ class MainActivity : Activity() {
             val packageName: String,
             val version: String,
             val permissionLines: List<String>,
-            val indicators: List<String>
+            val grantedSensitivePermissions: List<String>,
+            val indicators: List<String>,
+            val installer: String,
+            val signerSha256: List<String>
         )
 
         Thread {
@@ -393,7 +397,8 @@ class MainActivity : Activity() {
                 }
                 val visiblePackages = resolved.mapNotNull { it.activityInfo?.packageName }
                     .distinct().filter { it != packageName }.toSet()
-                val flags = PackageManager.GET_PERMISSIONS or PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS
+                var flags = PackageManager.GET_PERMISSIONS or PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) flags = flags or PackageManager.GET_SIGNING_CERTIFICATES
                 val installed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     packageManager.getInstalledPackages(PackageManager.PackageInfoFlags.of(flags.toLong()))
                 } else {
@@ -414,6 +419,38 @@ class MainActivity : Activity() {
                         shortName + " — " + if (granted) "granted" else "not granted"
                     }.sorted()
                     val requestedSet = requested.toSet()
+                    val sensitivePermissions = setOf(
+                        "android.permission.READ_SMS", "android.permission.RECEIVE_SMS",
+                        "android.permission.SEND_SMS", "android.permission.READ_CALL_LOG",
+                        "android.permission.WRITE_CALL_LOG", "android.permission.READ_CONTACTS",
+                        "android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION",
+                        "android.permission.CAMERA", "android.permission.RECORD_AUDIO",
+                        "android.permission.READ_PHONE_STATE", "android.permission.READ_EXTERNAL_STORAGE",
+                        "android.permission.WRITE_EXTERNAL_STORAGE"
+                    )
+                    val grantedSensitive = requested.mapIndexedNotNull { index, permission ->
+                        val granted = (permissionFlags.getOrNull(index) ?: 0)
+                            .and(PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0
+                        if (granted && permission in sensitivePermissions) permission else null
+                    }.sorted()
+                    val signers = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        info.signingInfo?.apkContentsSigners?.toList().orEmpty()
+                    } else {
+                        @Suppress("DEPRECATION")
+                        info.signatures?.toList().orEmpty()
+                    }
+                    val fingerprints = signers.map { signature ->
+                        MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())
+                            .joinToString("") { "%02X".format(it) }
+                    }.distinct()
+                    val installer = runCatching {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            packageManager.getInstallSourceInfo(pkg).installingPackageName ?: "UNKNOWN"
+                        } else {
+                            @Suppress("DEPRECATION")
+                            packageManager.getInstallerPackageName(pkg) ?: "UNKNOWN"
+                        }
+                    }.getOrDefault("UNKNOWN")
                     val indicators = mutableListOf<String>()
                     if ("android.permission.REQUEST_INSTALL_PACKAGES" in requestedSet) indicators += "Can request package installation"
                     if ("android.permission.SYSTEM_ALERT_WINDOW" in requestedSet) indicators += "Requests overlay capability"
@@ -424,7 +461,10 @@ class MainActivity : Activity() {
                     if ("android.permission.READ_CONTACTS" in requestedSet) indicators += "Requests contacts access"
                     if (info.services.orEmpty().any { it.permission == "android.permission.BIND_ACCESSIBILITY_SERVICE" }) indicators += "Declares an accessibility service"
                     if (info.receivers.orEmpty().any { it.permission == "android.permission.BIND_DEVICE_ADMIN" }) indicators += "Declares a device-admin receiver"
-                    ReviewedApp(info, label, pkg, info.versionName ?: "Version unavailable", permissionLines, indicators)
+                    ReviewedApp(
+                        info, label, pkg, info.versionName ?: "Version unavailable",
+                        permissionLines, grantedSensitive, indicators, installer, fingerprints
+                    )
                 }.sortedBy { it.label.lowercase() }
             }
 
@@ -480,6 +520,13 @@ class MainActivity : Activity() {
                             val message = buildString {
                                 appendLine("Package: " + app.packageName)
                                 appendLine("Version: " + app.version)
+                                appendLine("Installer source: " + app.installer)
+                                appendLine("Signer certificate SHA-256:")
+                                if (app.signerSha256.isEmpty()) appendLine("UNKNOWN")
+                                else app.signerSha256.forEach { appendLine(it) }
+                                appendLine()
+                                appendLine("GRANTED SENSITIVE PERMISSIONS")
+                                appendLine(if (app.grantedSensitivePermissions.isEmpty()) "None reported" else app.grantedSensitivePermissions.joinToString("\\n"))
                                 appendLine()
                                 appendLine("DECLARED PERMISSIONS")
                                 appendLine(permissions)
