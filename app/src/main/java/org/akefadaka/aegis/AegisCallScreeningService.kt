@@ -15,10 +15,10 @@ class AegisCallScreeningService : CallScreeningService() {
             respondToCall(details, CallResponse.Builder().build())
             return
         }
-        val incoming = details.handle?.schemeSpecificPart?.let(::normalizeNumber)
+        val incoming = details.handle?.schemeSpecificPart
         val blocked = getSharedPreferences(PREFERENCES, MODE_PRIVATE)
             .getStringSet(BLOCKED_NUMBERS, emptySet()).orEmpty()
-        val shouldBlock = incoming != null && incoming in blocked
+        val shouldBlock = incoming != null && shouldBlockNumber(incoming, blocked)
         val response = CallResponse.Builder()
             .setDisallowCall(shouldBlock)
             .setRejectCall(shouldBlock)
@@ -28,11 +28,16 @@ class AegisCallScreeningService : CallScreeningService() {
         respondToCall(details, response)
     }
 
-    private fun normalizeNumber(value: String): String =
-        value.trim().replace(Regex("[^0-9+]"), "")
-
     companion object {
         const val PREFERENCES = "aegis_call_screening"
         const val BLOCKED_NUMBERS = "blocked_numbers"
+
+        internal fun normalizeNumber(value: String): String =
+            value.trim().replace(Regex("[^0-9+]"), "")
+
+        internal fun shouldBlockNumber(incoming: String, blockedNumbers: Set<String>): Boolean {
+            val normalized = normalizeNumber(incoming)
+            return normalized.isNotEmpty() && normalized in blockedNumbers
+        }
     }
 }
