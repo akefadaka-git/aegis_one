@@ -105,63 +105,6 @@ class AndroidPersonalVaultStore(context: Context) {
         return try { VaultEnvelopeCodec.decode(bytes) } finally { bytes.fill(0) }
     }
 
-    private class AndroidKeystoreVaultProtector : VaultCryptoEngine.DeviceKeyProtector {
-        override fun wrap(vaultId: String, dataKey: ByteArray): VaultCryptoEngine.WrappedKey {
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(alias(vaultId)))
-            return VaultCryptoEngine.WrappedKey(cipher.iv.copyOf(), cipher.doFinal(dataKey))
-        }
-
-        override fun unwrap(vaultId: String, wrapped: VaultCryptoEngine.WrappedKey): ByteArray {
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(
-                Cipher.DECRYPT_MODE,
-                getExistingKey(alias(vaultId)),
-                GCMParameterSpec(TAG_BITS, wrapped.nonce)
-            )
-            return cipher.doFinal(wrapped.ciphertext)
-        }
-
-        override fun delete(vaultId: String) {
-            val store = keyStore()
-            store.deleteEntry(alias(vaultId))
-        }
-
-        private fun getOrCreateKey(alias: String): SecretKey =
-            getExistingKeyOrNull(alias) ?: run {
-                val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
-                generator.init(
-                    KeyGenParameterSpec.Builder(
-                        alias,
-                        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-                    )
-                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                        .setRandomizedEncryptionRequired(true)
-                        .setKeySize(256)
-                        .build()
-                )
-                generator.generateKey()
-            }
-
-        private fun getExistingKey(alias: String): SecretKey =
-            getExistingKeyOrNull(alias) ?: error("This device's vault key is unavailable. Use your recovery code.")
-
-        private fun getExistingKeyOrNull(alias: String): SecretKey? =
-            keyStore().getKey(alias, null) as? SecretKey
-
-        private fun keyStore(): KeyStore =
-            KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-
-        private fun alias(vaultId: String) = "aegis-personal-vault-$vaultId"
-
-        private companion object {
-            const val ANDROID_KEYSTORE = "AndroidKeyStore"
-            const val TRANSFORMATION = "AES/GCM/NoPadding"
-            const val TAG_BITS = 128
-        }
-    }
-
     private object VaultEnvelopeCodec {
         private const val MAGIC = 0x41475631 // AGV1
 
@@ -225,5 +168,62 @@ class AndroidPersonalVaultStore(context: Context) {
 
     private companion object {
         const val MAX_ENVELOPE_BYTES = 10 * 1024 * 1024 + 64 * 1024
+    }
+}
+
+internal class AndroidKeystoreVaultProtector : VaultCryptoEngine.DeviceKeyProtector {
+    override fun wrap(vaultId: String, dataKey: ByteArray): VaultCryptoEngine.WrappedKey {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(alias(vaultId)))
+        return VaultCryptoEngine.WrappedKey(cipher.iv.copyOf(), cipher.doFinal(dataKey))
+    }
+
+    override fun unwrap(vaultId: String, wrapped: VaultCryptoEngine.WrappedKey): ByteArray {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(
+            Cipher.DECRYPT_MODE,
+            getExistingKey(alias(vaultId)),
+            GCMParameterSpec(TAG_BITS, wrapped.nonce)
+        )
+        return cipher.doFinal(wrapped.ciphertext)
+    }
+
+    override fun delete(vaultId: String) {
+        val store = keyStore()
+        store.deleteEntry(alias(vaultId))
+    }
+
+    private fun getOrCreateKey(alias: String): SecretKey =
+        getExistingKeyOrNull(alias) ?: run {
+            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+            generator.init(
+                KeyGenParameterSpec.Builder(
+                    alias,
+                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+                )
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setRandomizedEncryptionRequired(true)
+                    .setKeySize(256)
+                    .build()
+            )
+            generator.generateKey()
+        }
+
+    private fun getExistingKey(alias: String): SecretKey =
+        getExistingKeyOrNull(alias) ?: error("This device's vault key is unavailable. Use your recovery code.")
+
+    private fun getExistingKeyOrNull(alias: String): SecretKey? =
+        keyStore().getKey(alias, null) as? SecretKey
+
+    private fun keyStore(): KeyStore =
+        KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+
+    private fun alias(vaultId: String) = "aegis-personal-vault-$vaultId"
+
+    private companion object {
+        const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        const val TRANSFORMATION = "AES/GCM/NoPadding"
+        const val TAG_BITS = 128
     }
 }
