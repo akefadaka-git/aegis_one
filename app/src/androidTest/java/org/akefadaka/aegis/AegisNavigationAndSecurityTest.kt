@@ -157,7 +157,6 @@ class AegisNavigationAndSecurityTest {
     @Test
     fun networkPrivacyVaultAndAntiTheftScreensExposeImplementedControls() {
         val context = instrumentation.targetContext
-        val callbacks = mapOf<String, () -> Unit>()
         fun screen(destination: org.akefadaka.aegis.ui.AegisDestination) =
             org.akefadaka.aegis.ui.AegisScreens.create(
                 c = context,
