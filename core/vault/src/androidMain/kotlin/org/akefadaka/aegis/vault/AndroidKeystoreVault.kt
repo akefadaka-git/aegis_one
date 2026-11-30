@@ -37,7 +37,7 @@ class AndroidKeystoreVault(
             recoveryBytes, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING
         )
         val salt = randomBytes(16)
-        val deviceKeyId = randomBytes(16)
+        val deviceKeyId = randomBytes(12)
         val dekBytes = randomBytes(32)
         try {
             val localKey = getOrCreateDeviceKey(id, deviceKeyId)
@@ -102,7 +102,7 @@ class AndroidKeystoreVault(
                 val dek = decrypt(SecretKeySpec(recoveryKeyBytes, "AES"), envelope.recoveryNonce,
                     envelope.recoveryWrappedDek, aad(envelope.id, "recovery-wrap"))
                 try {
-                    val freshDeviceKeyId = randomBytes(16)
+                    val freshDeviceKeyId = randomBytes(12)
                     val local = getOrCreateDeviceKey(envelope.id, freshDeviceKeyId)
                     val wrapped = encrypt(local, dek, aad(envelope.id, "device-wrap", freshDeviceKeyId.toHex()))
                     return Envelope(envelope.id, envelope.salt, freshDeviceKeyId, wrapped.first, wrapped.second,
@@ -160,7 +160,7 @@ class AndroidKeystoreVault(
                 val id = ByteArray(64).also(input::readFully).toString(Charsets.US_ASCII)
                 require(id.matches(Regex("[a-f0-9]{64}"))) { "Invalid vault identifier" }
                 val salt = ByteArray(16).also(input::readFully)
-                val deviceKeyId = ByteArray(16).also(input::readFully)
+                val deviceKeyId = ByteArray(12).also(input::readFully)
                 val deviceNonce = ByteArray(NONCE_BYTES).also(input::readFully)
                 val deviceSize = input.readInt()
                 require(deviceSize == WRAPPED_DEK_BYTES) { "Invalid device wrap length" }
@@ -205,7 +205,7 @@ class AndroidKeystoreVault(
     private fun aad(id: String, purpose: String, binding: String = "-") =
         "AEGIS-PERSONAL-VAULT|v2|AES-256-GCM|$id|$purpose|$binding".toByteArray(Charsets.UTF_8)
 
-    private fun aliasPrefix(id: String) = "aegis.personal.vault.$installationNamespace.$id."
+    private fun aliasPrefix(id: String) = "v.$installationNamespace.$id."
     private fun alias(id: String, deviceKeyId: ByteArray) = aliasPrefix(id) + deviceKeyId.toHex()
     private fun requireRecordId(value: String) {
         require(value.matches(Regex("[a-f0-9]{64}"))) { "Record ID must be an opaque 256-bit lowercase hex identifier" }
@@ -220,7 +220,7 @@ class AndroidKeystoreVault(
         private const val NONCE_BYTES = 12
         private const val TAG_BYTES = 16
         private const val WRAPPED_DEK_BYTES = 48
-        private const val MIN_ENVELOPE_BYTES = 8 + 4 + 64 + 16 + 16 + 12 + 4 + 48 + 12 + 4 + 48
+        private const val MIN_ENVELOPE_BYTES = 8 + 4 + 64 + 16 + 12 + 12 + 4 + 48 + 12 + 4 + 48
         private const val MAX_ENVELOPE_BYTES = MIN_ENVELOPE_BYTES
         private const val DEFAULT_TEST_NAMESPACE = "00000000000000000000000000000000"
         private const val DEFAULT_RECORD_ID = "0000000000000000000000000000000000000000000000000000000000000000"
