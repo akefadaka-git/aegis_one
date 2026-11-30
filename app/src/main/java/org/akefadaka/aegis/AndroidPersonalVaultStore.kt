@@ -18,8 +18,8 @@ import javax.crypto.spec.GCMParameterSpec
  * Private app-storage repository for one Personal vault note.
  * Only authenticated ciphertext and wrapped data keys are persisted.
  */
-class AndroidPersonalVaultStore(context: Context) {
-    private val file = File(context.filesDir, "aegis-personal-vault-v1.bin")
+class AndroidPersonalVaultStore(context: Context, directory: File = context.filesDir) {
+    private val file = File(directory, "aegis-personal-vault-v1.bin")
     private val protector = AndroidKeystoreVaultProtector()
 
     @Synchronized
@@ -61,6 +61,14 @@ class AndroidPersonalVaultStore(context: Context) {
         } finally {
             plaintext.fill(0)
         }
+    }
+
+    @Synchronized
+    fun delete() {
+        if (!file.exists()) return
+        val envelope = load()
+        require(file.delete()) { "Could not delete the encrypted vault file." }
+        protector.delete(envelope.id)
     }
 
     @Synchronized
