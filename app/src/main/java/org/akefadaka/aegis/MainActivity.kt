@@ -47,6 +47,7 @@ class MainActivity : Activity() {
     private lateinit var appProgress: ProgressBar
     private lateinit var appStatus: TextView
     private var callRoleStatus: TextView? = null
+    private var deviceAdminStatus: TextView? = null
     private var alarm: ToneGenerator? = null
     private lateinit var appShell: AegisAppShell
     private val screenViews = mutableMapOf<AegisDestination, android.view.View>()
@@ -61,18 +62,24 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        val status = callRoleStatus ?: return
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            status.text = "Call screening role requires Android 10 or later."
-            return
+        callRoleStatus?.let { status ->
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                status.text = "Call screening role requires Android 10 or later."
+            } else {
+                val manager = getSystemService(android.app.role.RoleManager::class.java)
+                status.text = when {
+                    manager == null || !manager.isRoleAvailable(android.app.role.RoleManager.ROLE_CALL_SCREENING) ->
+                        "This Android device does not expose the call-screening role."
+                    manager.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_SCREENING) ->
+                        "ACTIVE • Only your local blocked-number list is enforced."
+                    else -> "NOT ACTIVE • Grant the Android role to enable call screening."
+                }
+            }
         }
-        val manager = getSystemService(android.app.role.RoleManager::class.java)
-        status.text = when {
-            manager == null || !manager.isRoleAvailable(android.app.role.RoleManager.ROLE_CALL_SCREENING) ->
-                "This Android device does not expose the call-screening role."
-            manager.isRoleHeld(android.app.role.RoleManager.ROLE_CALL_SCREENING) ->
-                "ACTIVE • Only your local blocked-number list is enforced."
-            else -> "NOT ACTIVE • Grant the Android role to enable call screening."
+        deviceAdminStatus?.let { status ->
+            val active = isDeviceLockAuthorized()
+            status.text = if (active) "DEVICE LOCK AUTHORIZED" else "DEVICE LOCK NOT AUTHORIZED"
+            status.setTextColor(if (active) org.akefadaka.aegis.ui.AegisDesign.success else org.akefadaka.aegis.ui.AegisDesign.warning)
         }
     }
 
@@ -105,6 +112,7 @@ class MainActivity : Activity() {
                     appStatus = screen.appStatus!!
                 }
                 AegisDestination.SPAM_PROTECTION -> callRoleStatus = screen.callRoleStatus
+                AegisDestination.ANTI_THEFT -> deviceAdminStatus = screen.deviceAdminStatus
                 else -> Unit
             }
 
