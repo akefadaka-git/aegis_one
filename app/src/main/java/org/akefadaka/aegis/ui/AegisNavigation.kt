@@ -13,7 +13,8 @@ enum class AegisDestination(val title: String, val shortLabel: String) {
     DASHBOARD("Security dashboard", "Home"),
     ANTIVIRUS("Antivirus", "Protect"),
     FILE_SCAN("Malware inspection", "Scan"),
-    APP_SECURITY("App security", "Apps"),\n    SPAM_PROTECTION("Spam & phishing protection", "Spam"),
+    APP_SECURITY("App security", "Apps"),
+    SPAM_PROTECTION("Spam & phishing protection", "Spam"),
     SYSTEM("System security", "System"),
     ANTI_THEFT("Anti-theft", "Alarm"),
     HISTORY("Security history", "History"),
@@ -109,7 +110,8 @@ class AegisAppShell(context: Context, private val navigate: (AegisDestination) -
             AegisDestination.DASHBOARD -> "⌂"
             AegisDestination.ANTIVIRUS -> "◇"
             AegisDestination.FILE_SCAN -> "⌕"
-            AegisDestination.APP_SECURITY -> "▦"\n            AegisDestination.SPAM_PROTECTION -> "✉"
+            AegisDestination.APP_SECURITY -> "▦"
+            AegisDestination.SPAM_PROTECTION -> "✉"
             AegisDestination.SYSTEM -> "◉"
             AegisDestination.ANTI_THEFT -> "◈"
             AegisDestination.HISTORY -> "◷"
@@ -119,8 +121,7 @@ class AegisAppShell(context: Context, private val navigate: (AegisDestination) -
             AegisDestination.ABOUT -> "ⓘ"
         }
         return TextView(context).apply {
-            text = if (tablet) glyph + "   " + destination.shortLabel else glyph + "
-" + destination.shortLabel
+            text = if (tablet) glyph + "   " + destination.shortLabel else glyph + " " + destination.shortLabel
             textSize = if (tablet) 12f else 10f
             gravity = Gravity.CENTER
             setTextColor(AegisDesign.secondaryText)
