@@ -60,6 +60,23 @@ class AndroidKeystoreVaultTest {
 
 
 
+
+    @Test fun recoveryWorksAfterLocalKeystoreCustodyIsRemoved() {
+        val installation = AndroidKeystoreVault("eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee")
+        val created = installation.create()
+        val recordId = "f".repeat(64)
+        val clear = "lost local key recovery fixture".toByteArray()
+        try {
+            val sealed = installation.encryptPayload(created.envelope, recordId, clear)
+            installation.deleteLocalCustody(created.vaultId)
+            val recovered = installation.recoverAndRewrap(created.envelope, created.recoveryCode)
+            assertArrayEquals(clear, installation.decryptPayload(recovered, recordId, sealed))
+        } finally {
+            installation.deleteLocalCustody(created.vaultId)
+            clear.fill(0)
+        }
+    }
+
     @Test fun payloadCannotBeMovedToAnotherRecordIdentifier() {
         val installation = AndroidKeystoreVault("cccccccccccccccccccccccccccccccc")
         val created = installation.create()
