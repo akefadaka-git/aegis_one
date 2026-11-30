@@ -32,6 +32,12 @@ object SpamProtectionEngine {
         "customer support", "bank security", "tax authority", "police department",
         "delivery failed", "your bank", "government grant"
     )
+    private val knownBrandDomains = mapOf(
+        "paypal" to "paypal.com", "google" to "google.com", "microsoft" to "microsoft.com",
+        "apple" to "apple.com", "amazon" to "amazon.com", "facebook" to "facebook.com",
+        "instagram" to "instagram.com", "netflix" to "netflix.com"
+    )
+    private val linkShorteners = setOf("bit.ly", "tinyurl.com", "t.co", "is.gd", "cutt.ly", "rb.gy")
 
     fun analyze(message: String): SpamAnalysis {
         val normalized = message.lowercase(Locale.ROOT)
@@ -65,6 +71,18 @@ object SpamProtectionEngine {
                 if (host.count { it == '-' } >= 3 || host.length > 45) {
                     score += 8
                     reasons += "Link domain has an unusual structure; verify it independently."
+                }
+                if (host in linkShorteners) {
+                    score += 18
+                    reasons += "Link uses a URL-shortening service that hides the final destination."
+                }
+                val misleadingBrand = knownBrandDomains.entries.firstOrNull { (brand, official) ->
+                    host.contains(brand) && host != official && !host.endsWith(".$official")
+                }
+                if (misleadingBrand != null) {
+                    score += 25
+                    reasons += "Link domain contains the name of " + misleadingBrand.key +
+                        " but is not its recognized official domain."
                 }
             }
         }
