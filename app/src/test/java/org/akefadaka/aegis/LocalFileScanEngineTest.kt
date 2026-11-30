@@ -41,7 +41,7 @@ class LocalFileScanEngineTest {
             severity = MalwareSignatureSeverity.MALICIOUS,
             bytePattern = pattern
         )
-        val source = "prefix-" .toByteArray() + pattern + "-suffix".toByteArray()
+        val source = "prefix-".toByteArray() + pattern + "-suffix".toByteArray()
         val chunked = object : InputStream() {
             private var offset = 0
             override fun read(): Int = if (offset >= source.size) -1 else source[offset++].toInt() and 0xff
