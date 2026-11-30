@@ -13,7 +13,7 @@ enum class AegisDestination(val title: String, val shortLabel: String) {
     DASHBOARD("Security dashboard", "Home"),
     ANTIVIRUS("Antivirus", "Protect"),
     FILE_SCAN("Malware inspection", "Scan"),
-    APP_SECURITY("App security", "Apps"),
+    APP_SECURITY("App security", "Apps"),\n    SPAM_PROTECTION("Spam & phishing protection", "Spam"),
     SYSTEM("System security", "System"),
     ANTI_THEFT("Anti-theft", "Alarm"),
     HISTORY("Security history", "History"),
@@ -109,7 +109,7 @@ class AegisAppShell(context: Context, private val navigate: (AegisDestination) -
             AegisDestination.DASHBOARD -> "⌂"
             AegisDestination.ANTIVIRUS -> "◇"
             AegisDestination.FILE_SCAN -> "⌕"
-            AegisDestination.APP_SECURITY -> "▦"
+            AegisDestination.APP_SECURITY -> "▦"\n            AegisDestination.SPAM_PROTECTION -> "✉"
             AegisDestination.SYSTEM -> "◉"
             AegisDestination.ANTI_THEFT -> "◈"
             AegisDestination.HISTORY -> "◷"
