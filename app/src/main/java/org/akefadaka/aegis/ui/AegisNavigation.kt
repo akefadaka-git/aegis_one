@@ -60,6 +60,10 @@ class AegisAppShell(context: Context, private val navigate: (AegisDestination) -
                 cornerRadius = AegisDesign.dp(context, 13).toFloat()
             }
         }
+        mark.contentDescription = "AEGIS ONE home"
+        mark.isClickable = true
+        mark.isFocusable = true
+        mark.setOnClickListener { navigate(AegisDestination.DASHBOARD) }
         addView(mark, LinearLayout.LayoutParams(AegisDesign.dp(context, 42), AegisDesign.dp(context, 42)).apply {
             marginEnd = AegisDesign.dp(context, 12)
         })
@@ -69,6 +73,10 @@ class AegisAppShell(context: Context, private val navigate: (AegisDestination) -
             addView(AegisDesign.label(context, "AEGIS ONE", 16f, AegisDesign.text, true))
             addView(AegisDesign.label(context, "INTELLIGENT ANDROID SECURITY", 8f, AegisDesign.mutedText, true))
         }
+        brand.isClickable = true
+        brand.isFocusable = true
+        brand.contentDescription = "AEGIS ONE home"
+        brand.setOnClickListener { navigate(AegisDestination.DASHBOARD) }
         addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         if (tablet) addView(AegisDesign.pill(context, "LOCAL-FIRST", AegisDesign.success))
         else addView(TextView(context).apply {
