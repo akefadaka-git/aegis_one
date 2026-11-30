@@ -492,8 +492,106 @@ object AegisScreens {
                     11f, AegisDesign.secondaryText))
                 AegisComponents.addCard(page, card)
             }
-            AegisDestination.ENCRYPTION ->
-                placeholder(c, page, "Vault and key management are not yet active. No secure-vault capability is claimed until cryptographic implementation and recovery tests pass.")
+            AegisDestination.ENCRYPTION -> {
+                val store = org.akefadaka.aegis.AndroidPersonalVaultStore(c)
+                val card = AegisComponents.card(c, "PERSONAL ENCRYPTED VAULT",
+                    "AES-256-GCM encrypted note storage. The device key is held by Android Keystore; a separate random recovery code remains under your control.")
+                val noteInput = EditText(c).apply {
+                    hint = "Write a private note to encrypt"
+                    minLines = 4
+                    maxLines = 8
+                    setTextColor(AegisDesign.text)
+                    setHintTextColor(AegisDesign.mutedText)
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                        android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                        android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                    setPadding(AegisDesign.dp(c, 12), AegisDesign.dp(c, 12),
+                        AegisDesign.dp(c, 12), AegisDesign.dp(c, 12))
+                    background = AegisDesign.inputBackground(c)
+                }
+                val status = AegisDesign.label(c,
+                    if (store.exists()) "ENCRYPTED VAULT FILE FOUND • LOCKED" else "NO VAULT CREATED",
+                    12f, AegisDesign.secondaryText, true)
+                card.addView(noteInput)
+                card.addView(status)
+
+                AegisComponents.addButton(card, "Create encrypted vault") {
+                    runCatching { store.create(noteInput.text?.toString().orEmpty()) }
+                        .onSuccess { recoveryCode ->
+                            noteInput.text?.clear()
+                            val codeView = TextView(c).apply {
+                                text = recoveryCode
+                                textSize = 16f
+                                setTextColor(AegisDesign.text)
+                                setTextIsSelectable(true)
+                                setPadding(AegisDesign.dp(c, 16), AegisDesign.dp(c, 12),
+                                    AegisDesign.dp(c, 16), AegisDesign.dp(c, 12))
+                            }
+                            android.app.AlertDialog.Builder(c)
+                                .setTitle("SAVE YOUR RECOVERY CODE")
+                                .setMessage("This random 256-bit code is shown once. Write it down and keep it somewhere safe outside this device. AEGIS has no operator recovery or cloud escrow. Losing both this device key and the code means the vault cannot be recovered.")
+                                .setView(codeView)
+                                .setCancelable(false)
+                                .setPositiveButton("I saved my recovery code", null)
+                                .show()
+                            status.text = "VAULT CREATED • ENCRYPTED • LOCKED"
+                            status.setTextColor(AegisDesign.success)
+                        }
+                        .onFailure { error ->
+                            status.text = error.message ?: "Vault creation failed."
+                            status.setTextColor(AegisDesign.critical)
+                        }
+                }
+                AegisComponents.addButton(card, "Unlock encrypted vault") {
+                    runCatching { store.unlock() }
+                        .onSuccess { noteInput.setText(it); status.text = "UNLOCKED • DECRYPTED LOCALLY" }
+                        .onFailure { error ->
+                            status.text = error.message ?: "Vault unlock failed."
+                            status.setTextColor(AegisDesign.critical)
+                        }
+                }
+                AegisComponents.addButton(card, "Save encrypted changes") {
+                    runCatching { store.replace(noteInput.text?.toString().orEmpty()) }
+                        .onSuccess {
+                            noteInput.text?.clear()
+                            status.text = "SAVED • CIPHERTEXT UPDATED • LOCKED"
+                            status.setTextColor(AegisDesign.success)
+                        }
+                        .onFailure { error ->
+                            status.text = error.message ?: "Vault save failed."
+                            status.setTextColor(AegisDesign.critical)
+                        }
+                }
+                AegisComponents.addButton(card, "Recover with my recovery code") {
+                    val codeInput = EditText(c).apply {
+                        hint = "64-character recovery code"
+                        inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                            android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                        setTextColor(AegisDesign.text)
+                    }
+                    android.app.AlertDialog.Builder(c)
+                        .setTitle("USER-CONTROLLED RECOVERY")
+                        .setMessage("Enter the recovery code you saved when creating this vault. AEGIS does not receive or transmit it.")
+                        .setView(codeInput)
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Recover") { _, _ ->
+                            runCatching { store.recover(codeInput.text?.toString().orEmpty()) }
+                                .onSuccess {
+                                    noteInput.setText(it)
+                                    status.text = "RECOVERED • DEVICE KEY RE-WRAPPED"
+                                    status.setTextColor(AegisDesign.success)
+                                }
+                                .onFailure { error ->
+                                    status.text = error.message ?: "Recovery failed."
+                                    status.setTextColor(AegisDesign.critical)
+                                }
+                        }.show()
+                }
+                card.addView(AegisDesign.label(c,
+                    "Security limits: this first vault release stores one encrypted text note up to 10 MiB. It does not yet encrypt arbitrary attachments, sync across devices, provide biometric gating, or claim hardware-backed custody on every phone. Android Keystore security level must be independently verified on the target device.",
+                    11f, AegisDesign.secondaryText))
+                AegisComponents.addCard(page, card)
+            }
             AegisDestination.SETTINGS -> {
                 val card = AegisComponents.card(c, "LOCAL DATA & APP SETTINGS",
                     "Manage AEGIS data stored on this device and open Android's authoritative app controls.")
