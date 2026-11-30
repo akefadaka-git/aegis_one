@@ -10,7 +10,7 @@ android {
 }
 dependencies {
  implementation(project(":core:security-state")); implementation(project(":core:policy"))
- implementation(project(":core:offline-policy")); implementation(project(":core:audit"))
+ implementation(project(":core:offline-policy")); implementation(project(":core:audit")); implementation(project(":core:vault"))
  implementation(project(":platform:android-capabilities"))
  testImplementation("junit:junit:4.13.2")
  androidTestImplementation("androidx.test:runner:1.6.2")
