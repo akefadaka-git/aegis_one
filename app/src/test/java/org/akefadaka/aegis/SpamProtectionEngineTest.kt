@@ -20,6 +20,13 @@ class SpamProtectionEngineTest {
         assertTrue(result.reasons.any { it.contains("HTTP") })
     }
 
+    @Test fun flagsBrandLookalikeAndShortenedLinks() {
+        val result = SpamProtectionEngine.analyze("Review this: https://paypal-security-check.example/login and https://bit.ly/a1")
+        assertTrue(result.risk != MessageRisk.LOW)
+        assertTrue(result.reasons.any { it.contains("official domain") })
+        assertTrue(result.reasons.any { it.contains("shortening") })
+    }
+
     @Test fun benignTextDoesNotInventThreats() {
         val result = SpamProtectionEngine.analyze("The meeting starts at 10:00. Please bring the report.")
         assertEquals(MessageRisk.LOW, result.risk)
