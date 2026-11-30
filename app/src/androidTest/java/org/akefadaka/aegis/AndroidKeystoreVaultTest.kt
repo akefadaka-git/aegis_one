@@ -58,6 +58,24 @@ class AndroidKeystoreVaultTest {
         } finally { vault.deleteLocalCustody(created.vaultId) }
     }
 
+
+    @Test fun recoveryRotatesTheInstallationLocalWrappingKey() {
+        val installation = AndroidKeystoreVault("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+        val created = installation.create()
+        val recordId = "c".repeat(64)
+        val clear = "recovery rotation fixture".toByteArray()
+        try {
+            val sealed = installation.encryptPayload(created.envelope, recordId, clear)
+            val firstRecovery = installation.recoverAndRewrap(created.envelope, created.recoveryCode)
+            val secondRecovery = installation.recoverAndRewrap(firstRecovery, created.recoveryCode)
+            assertArrayEquals(clear, installation.decryptPayload(firstRecovery, recordId, sealed))
+            assertArrayEquals(clear, installation.decryptPayload(secondRecovery, recordId, sealed))
+        } finally {
+            installation.deleteLocalCustody(created.vaultId)
+            clear.fill(0)
+        }
+    }
+
     private fun assertEquals32ByteRecoveryCode(code: String) {
         val decoded = Base64.decode(code, Base64.URL_SAFE or Base64.NO_WRAP)
         assert(decoded.size == 32)
