@@ -45,8 +45,11 @@ jobs:
       - name: Install NDK and Android arm64 system image
         run: |
           sdkmanager "ndk;27.2.12479018" "platform-tools" "platforms;android-35" "system-images;android-35;google_apis;arm64-v8a"
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
-          echo "$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_PATH"
+          PINNED_NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          echo "ANDROID_NDK_HOME=$PINNED_NDK" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$PINNED_NDK" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK=$PINNED_NDK" >> "$GITHUB_ENV"
+          echo "$PINNED_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_PATH"
 
       - name: Install pinned cargo-ndk
         run: cargo install cargo-ndk --version 4.1.2 --locked
@@ -54,7 +57,7 @@ jobs:
       - name: Build isolated YARA-X arm64 shared library
         working-directory: tools/yara-x-android-poc
         run: |
-          cargo ndk -t arm64-v8a -p 26 -o target/android-libs build --release --locked
+          cargo ndk --target arm64-v8a --platform 26 --output-dir target/android-libs build --release --locked
           test -s target/android-libs/arm64-v8a/libaegis_yara_poc.so
           file target/android-libs/arm64-v8a/libaegis_yara_poc.so
           llvm-readelf -h target/android-libs/arm64-v8a/libaegis_yara_poc.so
