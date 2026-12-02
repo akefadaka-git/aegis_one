@@ -54,6 +54,10 @@ jobs:
       - name: Install pinned cargo-ndk
         run: cargo install cargo-ndk --version 4.1.2 --locked
 
+      - name: Resolve and validate the pinned dependency lockfile
+        working-directory: tools/yara-x-android-poc
+        run: cargo generate-lockfile
+
       - name: Build isolated YARA-X arm64 shared library
         working-directory: tools/yara-x-android-poc
         run: |
