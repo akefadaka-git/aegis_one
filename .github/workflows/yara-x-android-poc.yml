@@ -38,7 +38,9 @@ jobs:
           targets: aarch64-linux-android
 
       - name: Install Android SDK and pinned NDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools emulator'
 
       - name: Install NDK and Android arm64 system image
         run: |
