@@ -1,0 +1,18 @@
+[package]
+name = "aegis-yara-android-poc"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "aegis_yara_poc"
+crate-type = ["cdylib"]
+
+[dependencies]
+yara-x = { version = "=1.25.0", default-features = false, features = ["constant-folding", "pulley"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
