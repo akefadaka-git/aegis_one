@@ -23,7 +23,7 @@ concurrency:
 jobs:
   arm64-android-runtime:
     name: Build and run YARA-X on Android arm64
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
     steps:
       - name: Checkout exact source
