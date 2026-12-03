@@ -220,3 +220,58 @@ The A2 scope is not held open by requiring A4 independent implementation review,
 ---
 
 **End of consolidated A2 cross-platform and VPN reconciliation.**
+
+
+## 14. Controlled implementation-branch reconciliation — 2026-12-03
+
+This addendum corrects and supersedes any implication in Sections 2, 4, 11 or 12 that the Android implementation branch contains only the earlier four-module foundation, or that the shared-core technology decision remains wholly open. The planning branch and implementation branch are separate repository refs and must not be conflated.
+
+### 14.1 Exact implementation baseline
+
+The existing implementation branch `docs/a1-baseline-a2-reconciliation` was resolved directly from the Git ref and its tree fetched at:
+
+- Implementation branch HEAD: `66ee38075c15b1015fa2530901f6d914501e7873`
+- Main HEAD independently rechecked: `570b6fe5abfcf0d7b369af63e211ab937bfe4024`
+- Planning/reconciliation branch before this addendum: `dd24353fa82980ea2a459d6e0a946070f0412f89`
+
+The implementation branch tree includes the Android application and platform adapter, Kotlin Multiplatform shared-core modules, common tests, Android instrumentation tests, a Windows DPAPI CurrentUser test harness, cross-platform CI workflows, SBOM validation tooling, A3 implementation/verification records, and the local Android protection MVP source and tests. The tree includes KMP target configuration and CI coverage for Android, iOS, Windows JVM, macOS JVM and Ubuntu JVM. This is materially beyond the earlier planning-branch-only inventory.
+
+It still does **not** establish five complete native product clients or equivalent OS enforcement. KMP compilation/test targets are not native iOS/iPadOS, Windows, macOS and Linux product shells. The Windows DPAPI harness is a test-only adapter outside the production Kotlin vault module. The Android local-protection MVP is not a full antivirus, Device Owner agent, VPN, remote anti-theft service or enterprise-management product.
+
+### 14.2 Corrected technology decision and exact evidence
+
+The implementation log records that A3.06 selected **Kotlin Multiplatform incrementally for shared pure domain logic**, while platform-native security adapters remain authoritative for capability discovery, key custody, local authentication, trusted time, protected storage, VPN and OS enforcement. The recorded client direction is Android Kotlin/Jetpack Compose, iOS/iPadOS Swift/SwiftUI, and Windows/macOS/Linux Kotlin/JVM with Compose Multiplatform Desktop, with native helpers only where required.
+
+This supersedes the earlier statement in Section 4 that the implementation language decision remains entirely open. The A3.06 decision is accepted; it does not imply completed clients or platform adapters.
+
+The A3.07 bounded portability proof is recorded at exact implementation SHA `b6346906ea453ef1d75410e40893845d5c9d9913`, with shared-core portability run `46152135064` reported SUCCESS across Android, iOS, Windows JVM, macOS JVM and Ubuntu JVM, and Android foundation run `46152134992` reported SUCCESS. The common proof covers selected policy, identity/scope, offline and audit semantics only. It is not physical-device custody or full native-app evidence.
+
+The A3.08 vault scaffold is recorded at exact SHA `2f5da6691a5a798168774e37eb1906f858c5b6b6`. Shared-core portability run `46168750737` and Android foundation run `46168750745` are recorded SUCCESS. The scaffold is explicitly capability-only: no cryptographic operations, production key custody, vault persistence, backup/recovery flow or real user vault is implemented. The Android evidence artifact recorded for run `46168750745` is artifact `15273151015`, SHA-256 `4e4ee081dba95e0d298b4bd0f63e70b32782d60aa28cfc16523117275da95f2d`.
+
+These run outcomes are source-recorded historical evidence. This addendum did not rerun those workflows or independently redownload their artifacts.
+
+### 14.3 Additional platform and feature evidence
+
+The implementation tree contains:
+- Android Keystore instrumentation tests using ephemeral test aliases and synthetic in-memory data; CI emulator evidence must not be represented as the Owner's physical Galaxy A16 hardware assurance.
+- Windows DPAPI CurrentUser self-test and a separate-user isolation procedure; the latter requires a second existing local test account and is not run by the hosted CI self-test.
+- A platform-custody procedure that explicitly records Android physical-device and Windows environment evidence as pending, and iOS/macOS/Linux physical platform evidence as not verified.
+- A3.26 local Android protection MVP scope and source for local dashboard checks, selected-file inspection, launcher-visible app exposure review, foreground user-triggered alarm and anti-theft guidance. Its stated limits prohibit claims of complete antivirus, hidden monitoring, VPN enforcement, remote locate/lock/wipe or Device Owner powers.
+
+### 14.4 Updated A2/A3 boundary
+
+The original A2 closure record on the implementation branch remains valid for its original A1/first-tranche documentation and governance scope. The cross-platform and VPN amendments remain a separately expanded design scope. This consolidated record does not retroactively change the original closure or convert downstream implementation evidence into A2 design approval.
+
+A3.06–A3.08 work is already present on the existing implementation branch under prior workstream-specific authorizations. This addendum records and reconciles that fact; it does not authorize additional A3 work. A3.00–A3.08 acceptance remains bounded to the exact workstreams and hashes recorded in the implementation log. The broader A3.09 onward, platform-specific product shells, live IROKA, production vault operations, VPN, Device Owner and production operations remain subject to their own design, evidence and Owner gates.
+
+### 14.5 Corrected residual evidence gates
+
+1. **Physical custody:** Android reference-device Keystore/StrongBox/KeyMint/attestation/Verified Boot evidence remains UNKNOWN; no physical Android custody test is established by emulator CI. Windows DPAPI physical-environment and separate-user isolation evidence remain incomplete. iOS, macOS and Linux custody remain NOT VERIFIED.
+2. **Cryptographic dependency provenance:** libsodium 1.0.22-stable remains a design candidate only. The exact stable archive and matching signature were not acquired; Minisign verification and exact archive digest were not produced. No crypto dependency adoption or real vault operation is authorized.
+3. **Native product coverage:** native iOS/iPadOS, Windows, macOS and Linux product clients and their platform-specific privileged adapters are not established by KMP target builds alone.
+4. **VPN:** no production WireGuard integration, tunnel enforcement, gateway, peer provisioning, packet/leak test or paid service is established by the implementation tree evidence reviewed here.
+5. **Identity/IROKA operations:** backend operator, identity/attestation verifier, issuer trust-root custodian, key rotation/revocation operations and live service ownership remain unresolved.
+6. **Legal/privacy:** jurisdiction-specific family and enterprise legal/privacy review remains outstanding before real-user or tenant activation.
+7. **A4/A5:** independent implementation security assessment belongs at A4 against a frozen release candidate; merge, release and deployment remain separate Owner gates.
+
+**Corrected disposition:** A2 expanded cross-platform/VPN design reconciliation is documented but still awaits Owner disposition. A3 implementation is not zero: bounded A3.06–A3.08 work and A3.26 Android MVP work exist under their separate recorded authorizations. Overall A3 must be reported workstream-by-workstream, not as a single zero or as complete. Production readiness remains NOT ESTABLISHED.
