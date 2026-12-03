@@ -48,5 +48,6 @@ The repository is public. No open-source license has been selected; public visib
 
 - [A1 controlled product-direction amendment](docs/architecture/AEGIS-A1-AMD-001-CROSS-PLATFORM-PRODUCT-DIRECTION.md)
 - [A2 cross-platform product requirements and architecture](docs/reconciliation/AEGIS-A2-AMD-002-CROSS-PLATFORM-REQUIREMENTS-AND-ARCHITECTURE.md)
+- [A2 consolidated cross-platform and VPN reconciliation](docs/reconciliation/AEGIS-A2-CONSOLIDATED-001-CROSS-PLATFORM-AND-VPN-RECONCILIATION.md)
 
 ---
