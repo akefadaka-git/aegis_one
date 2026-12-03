@@ -3,6 +3,9 @@ package org.akefadaka.aegis
 import android.app.Activity
 import android.content.Intent
 import android.content.IntentFilter
+import android.app.role.RoleManager
+import android.provider.Settings
+import android.widget.EditText
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -168,6 +171,92 @@ class AegisNavigationAndSecurityTest {
         } finally {
             instrumentation.removeMonitor(monitor)
         }
+    }
+
+    @Test
+    fun vpnSettingsActionLaunchesAndroidVpnSettings() {
+        val current = launch()
+        clickText(current, "Network security")
+        val monitor = instrumentation.addMonitor(IntentFilter(Settings.ACTION_VPN_SETTINGS), null, true)
+        try {
+            clickText(current, "Open Android VPN settings")
+            assertTrue(
+                "VPN settings action did not delegate to Android settings",
+                monitor.hits > 0
+            )
+        } finally {
+            instrumentation.removeMonitor(monitor)
+        }
+    }
+
+    @Test
+    fun callScreeningRoleRequestIsDelegatedToAndroid() {
+        val current = launch()
+        clickText(current, "Message safety")
+        val manager = current.getSystemService(RoleManager::class.java)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q &&
+            manager != null && manager.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)) {
+            val monitor = instrumentation.addMonitor(
+                IntentFilter("android.app.role.action.REQUEST_ROLE"), null, true
+            )
+            try {
+                clickText(current, "Enable / check Android call-screening role")
+                assertTrue(
+                    "Call-screening role request was not delegated to Android",
+                    monitor.hits > 0
+                )
+            } finally {
+                instrumentation.removeMonitor(monitor)
+            }
+        } else {
+            clickText(current, "Enable / check Android call-screening role")
+            assertNotNull(
+                "Unavailable role must be reported explicitly",
+                findText(current, "does not expose the call-screening role")
+            )
+        }
+    }
+
+    @Test
+    fun localCallBlockListValidatesNormalizesPersistsAndClearsNumbers() {
+        val current = launch()
+        clickText(current, "Message safety")
+        val input = findView(current.window.decorView) {
+            it is EditText && it.hint?.toString()?.contains("international format") == true
+        } as? EditText ?: throw AssertionError("Blocked-number input was not present")
+
+        instrumentation.runOnMainSync { input.setText("+251 911-223-344") }
+        clickText(current, "Add number to local block list")
+        val preferences = current.getSharedPreferences(
+            AegisCallScreeningService.PREFERENCES, android.content.Context.MODE_PRIVATE
+        )
+        assertTrue(
+            "Valid phone number was not persisted in normalized form",
+            preferences.getStringSet(AegisCallScreeningService.BLOCKED_NUMBERS, emptySet())
+                .orEmpty().contains("+251911223344")
+        )
+        assertTrue(
+            "Call-screening policy did not match the stored normalized number",
+            AegisCallScreeningService.shouldBlockNumber(
+                "+251 911 223 344",
+                preferences.getStringSet(AegisCallScreeningService.BLOCKED_NUMBERS, emptySet()).orEmpty()
+            )
+        )
+
+        instrumentation.runOnMainSync { input.setText("12++3") }
+        clickText(current, "Add number to local block list")
+        assertTrue(
+            "Malformed number changed the persisted block list",
+            preferences.getStringSet(AegisCallScreeningService.BLOCKED_NUMBERS, emptySet())
+                .orEmpty().size == 1
+        )
+        assertNotNull(findText(current, "Enter a valid phone number"))
+
+        clickText(current, "Clear blocked-number list")
+        assertTrue(
+            "Clear action did not remove local blocked numbers",
+            preferences.getStringSet(AegisCallScreeningService.BLOCKED_NUMBERS, emptySet()).orEmpty().isEmpty()
+        )
     }
 
     @Test
