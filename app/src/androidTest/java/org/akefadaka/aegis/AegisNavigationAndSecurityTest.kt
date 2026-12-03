@@ -192,7 +192,7 @@ class AegisNavigationAndSecurityTest {
     @Test
     fun callScreeningRoleRequestIsDelegatedToAndroid() {
         val current = launch()
-        clickText(current, "Message safety")
+        clickText(current, "Spam & phishing protection")
         val manager = current.getSystemService(RoleManager::class.java)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q &&
             manager != null && manager.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)) {
@@ -220,7 +220,7 @@ class AegisNavigationAndSecurityTest {
     @Test
     fun localCallBlockListValidatesNormalizesPersistsAndClearsNumbers() {
         val current = launch()
-        clickText(current, "Message safety")
+        clickText(current, "Spam & phishing protection")
         val input = findView(current.window.decorView) {
             it is EditText && it.hint?.toString()?.contains("international format") == true
         } as? EditText ?: throw AssertionError("Blocked-number input was not present")
