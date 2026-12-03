@@ -54,6 +54,15 @@ jobs:
         run: gitleaks detect --source . --config .gitleaks.toml --redact --verbose --exit-code 2 --report-format sarif --report-path gitleaks.sarif --log-opts="--all"
       - name: Build, test, lint, assemble and generate aggregate and direct SBOMs
         run: ./gradlew --no-daemon clean test lint assembleDebug cyclonedxBom :core:vault:compileDebugKotlinAndroid :core:vault:testDebugUnitTest
+      - name: Run Android instrumentation tests on an API 35 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: ./gradlew --no-daemon connectedDebugAndroidTest
       - name: Validate SBOM coverage and dependency references
         run: python3 .github/scripts/validate_sbom.py
       - name: Preserve CI evidence
