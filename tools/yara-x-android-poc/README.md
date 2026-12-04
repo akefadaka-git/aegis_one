@@ -13,3 +13,5 @@ cargo ndk -t arm64-v8a -p 26 -o target/android-libs build --release
 ```
 
 No AEGIS app dependency, runtime library, JNI adapter, signing key, malware rule pack, or update channel is changed.
+
+CI note: the hosted macOS arm64 PoC runner sets `ANDROID_I_WANT_MY_TCG=yes` to permit QEMU TCG software CPU emulation when Hypervisor.Framework acceleration is unavailable. This fallback is for CI feasibility testing and may be substantially slower than hardware acceleration.
