@@ -64,7 +64,7 @@ jobs:
           curl --fail --location --retry 3 --retry-all-errors "$url" --output "$archive"
           echo "$EMULATOR_ARCHIVE_SHA256  $archive" | sha256sum --check -
           mkdir -p "$ANDROID_HOME/emulator"
-          unzip -q "$archive" -d "$ANDROID_HOME/emulator"
+          unzip -q "$archive" -d "$ANDROID_HOME"
           test -x "$ANDROID_HOME/emulator/emulator"
           file "$ANDROID_HOME/emulator/emulator"
           readelf -h "$ANDROID_HOME/emulator/emulator" | grep -E 'Class:.*ELF64|Machine:.*AArch64'
