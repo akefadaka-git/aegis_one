@@ -105,7 +105,7 @@ Records must be sorted by strictly increasing rule ID; duplicate IDs, CRLF, miss
 
 The opaque rule bodies are carried separately from the UTF-8 provenance catalog in an `AEGIS-BODIES/1` binary container. All integers are unsigned-width fields encoded big-endian, except that implementations reject values outside their positive supported bounds.
 
-- Magic: the 14 ASCII bytes `AEGIS-BODIES/1\n`.
+- Magic: the 15 ASCII bytes `AEGIS-BODIES/1\n`.
 - Record count: uint32; must equal the catalog rule count.
 - Each record, in the exact catalog order: uint16 rule-ID byte length (1–128), ASCII rule-ID bytes, uint32 body byte length (1–1,048,576), then exactly that many opaque body bytes.
 - Container size is limited to 64 MiB. Duplicate, missing, reordered or unexpected IDs; truncated records; unsupported ID bytes; invalid lengths; and trailing bytes are rejected.
