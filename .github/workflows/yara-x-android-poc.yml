@@ -1,5 +1,6 @@
 # Run the arm64 Android guest natively on a Linux ARM64 host.
-# Exact-SHA verification rerun after committing the reconciled Cargo.lock.
+# The official Google SDK repository has no linux_aarch64 emulator package.
+# Install a pinned, checksum-verified community ARM64 emulator distribution.
 name: YARA-X Android arm64 isolated PoC
 
 on:
@@ -39,20 +40,50 @@ jobs:
           toolchain: 1.95.0
           targets: aarch64-linux-android
 
-      - name: Install Android SDK and pinned NDK
+      - name: Install Android SDK command-line tools and platform
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools emulator'
+          packages: 'platform-tools platforms;android-35'
 
-      - name: Verify ARM64 Linux host and emulator tools
+      - name: Install native ARM64 adb
         run: |
+          sudo apt-get update
+          sudo apt-get install -y adb
+          test "$(dpkg --print-architecture)" = "arm64"
+          file /usr/bin/adb
+          /usr/bin/adb version
+          echo "/usr/bin" >> "$GITHUB_PATH"
+
+      - name: Install pinned ARM64 Linux emulator distribution
+        env:
+          EMULATOR_ARCHIVE_SHA256: 67ce4f576687b067d9b36668405b86b9749745d67d31037616aac12c49c63a65
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/android-emulator-arm64.zip"
+          url="https://github.com/Changqing-JING/android-emulator-aarch64-linux/releases/download/v2.12.0-19097-g85fa07f04ef/sdk-repo-linux_aarch64-emulator-standalone-0.zip"
+          curl --fail --location --retry 3 --retry-all-errors "$url" --output "$archive"
+          echo "$EMULATOR_ARCHIVE_SHA256  $archive" | sha256sum --check -
+          mkdir -p "$ANDROID_HOME/emulator"
+          unzip -q "$archive" -d "$ANDROID_HOME/emulator"
+          test -x "$ANDROID_HOME/emulator/emulator"
+          file "$ANDROID_HOME/emulator/emulator"
+          readelf -h "$ANDROID_HOME/emulator/emulator" | grep -E 'Class:.*ELF64|Machine:.*AArch64'
+          "$ANDROID_HOME/emulator/emulator" -version
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+
+      - name: Verify ARM64 Linux host and Android emulator
+        run: |
+          set -euo pipefail
           test "$(uname -m)" = "aarch64"
+          test "$(dpkg --print-architecture)" = "arm64"
+          test "$(file -b /usr/bin/adb)" != ""
           file "$ANDROID_HOME/emulator/emulator"
           "$ANDROID_HOME/emulator/emulator" -version
+          adb version
 
-      - name: Install NDK and Android arm64 system image
+      - name: Install pinned NDK and Android arm64 system image
         run: |
-          sdkmanager "ndk;27.2.12479018" "platform-tools" "platforms;android-35" "system-images;android-35;google_apis;arm64-v8a"
+          sdkmanager "ndk;27.2.12479018" "platforms;android-35" "system-images;android-35;google_apis;arm64-v8a"
           PINNED_NDK="$ANDROID_HOME/ndk/27.2.12479018"
           echo "ANDROID_NDK_HOME=$PINNED_NDK" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$PINNED_NDK" >> "$GITHUB_ENV"
@@ -102,6 +133,7 @@ jobs:
           script: |
             adb wait-for-device
             adb shell 'until [ "$(getprop sys.boot_completed)" = "1" ]; do sleep 2; done'
+            adb shell getprop ro.product.cpu.abi
             adb push tools/yara-x-android-poc/target/android-libs/arm64-v8a/libaegis_yara_poc.so /data/local/tmp/
             adb push tools/yara-x-android-poc/target/android-libs/arm64-v8a/yara-poc-test /data/local/tmp/
             adb shell chmod 755 /data/local/tmp/yara-poc-test
