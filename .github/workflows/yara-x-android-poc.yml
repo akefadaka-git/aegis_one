@@ -69,6 +69,14 @@ jobs:
           file "$ANDROID_HOME/emulator/emulator"
           readelf -h "$ANDROID_HOME/emulator/emulator" | grep -E 'Class:.*ELF64|Machine:.*AArch64'
           "$ANDROID_HOME/emulator/emulator" -version
+          # Register the manually installed ARM64 emulator with sdkmanager.
+          # The host package is not published in Google's Linux ARM64 SDK channel.
+          cp "$ANDROID_HOME/platform-tools/package.xml" "$ANDROID_HOME/emulator/package.xml"
+          sed -i \\
+            -e 's|path="[^"]*"|path="emulator"|' \\
+            -e 's|<display-name>[^<]*</display-name>|<display-name>Android Emulator</display-name>|' \\
+            "$ANDROID_HOME/emulator/package.xml"
+          grep -q 'path="emulator"' "$ANDROID_HOME/emulator/package.xml"
           echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
 
       - name: Verify ARM64 Linux host and Android emulator
