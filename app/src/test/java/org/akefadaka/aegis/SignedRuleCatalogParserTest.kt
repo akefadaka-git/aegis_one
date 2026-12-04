@@ -5,6 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SignedRuleCatalogParserTest {
+    // Fixtures intentionally use canonical LF endings and lexicographic rule-ID order.
     private fun record(id: String = "rule.alpha", license: String = "MIT") =
         "$id\tExample Author\thttps://example.org/rules/alpha\t$license\t1.0.0\t${"a".repeat(64)}"
 
