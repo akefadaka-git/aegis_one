@@ -1,4 +1,4 @@
-# TCG software CPU fallback is required on hosted macOS arm64 runners without HVF.
+# Run the arm64 Android guest on Linux x86_64 with QEMU TCG; avoid macOS/HVF.
 # Exact-SHA verification rerun after committing the reconciled Cargo.lock.
 name: YARA-X Android arm64 isolated PoC
 
@@ -25,8 +25,8 @@ concurrency:
 jobs:
   arm64-android-runtime:
     name: Build and run YARA-X on Android arm64
-    runs-on: macos-15
-    timeout-minutes: 90
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
     env:
       ANDROID_I_WANT_MY_TCG: "yes"
     steps:
@@ -53,7 +53,7 @@ jobs:
           echo "ANDROID_NDK_HOME=$PINNED_NDK" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$PINNED_NDK" >> "$GITHUB_ENV"
           echo "ANDROID_NDK=$PINNED_NDK" >> "$GITHUB_ENV"
-          echo "$PINNED_NDK/toolchains/llvm/prebuilt/darwin-x86_64/bin" >> "$GITHUB_PATH"
+          echo "$PINNED_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_PATH"
 
       - name: Install pinned cargo-ndk
         run: cargo install cargo-ndk --version 4.1.2 --locked
