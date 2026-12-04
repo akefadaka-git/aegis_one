@@ -122,3 +122,48 @@ A3.0–A3.5 source foundation is **IMPLEMENTED / PARTIAL VERIFICATION**. Do not 
 **Repository controls:** Branch `docs/a1-baseline-a2-reconciliation` contains the implementation and verification record. `main` remains `570b6fe5abfcf0d7b369af63e211ab937bfe4024`. No merge, release, deployment, production mutation, key generation, or handset interaction occurred.
 
 **Immediate next gate:** A3.09/A3.10 remain conditional workstreams. Real vault cryptography and platform-native custody require a separate design gate; A3.08 acceptance does not authorize them.
+
+---
+
+## A3.26 instrumentation evidence retention and A3.26.1 verifier hardening (2026-12-04)
+
+**Preserved passing A3.26 baseline:** 0c8f1e7cc2fe1fa5543f3c9052e6d2f5e0972fc3 remains in branch history and was not amended or reset. main remains 570b6fe5abfcf0d7b369af63e211ab937bfe4024.
+
+### Connected-test report retention
+
+- Updated .github/workflows/android-ci.yml to retain connected Android instrumentation XML, Gradle HTML instrumentation reports, and unit-test XML/HTML reports alongside the APK, SBOMs and Gitleaks SARIF.
+- Report-retention workflow commit: 51fe26c30f59f3938db84d58eeb3d62ad33961ce.
+- Exact-SHA CI run [#47263640024](https://github.com/akefadaka-git/aegis_one/actions/runs/47263640024): **SUCCESS**.
+- Artifact ID 15808445380; SHA-256 4e6ebfb4525a03ebd8d4f4582080df659c4c4a61494517f5d2c226fd7d4b499a.
+- Downloaded and inspected the ZIP: one app connected-test XML suite recorded 26 tests, 0 failures, 0 errors and 0 skipped; the app HTML summary independently reported 26 tests and 100% success. The artifact includes app-level class reports and connected-report indexes for the Android modules. The baseline run also included 68 unit-test executions across the debug/release test tasks, with no failures/errors/skips.
+
+### A3.26.1 bounded implementation increment — signed-pack version metadata
+
+**Scope:** harden the existing offline signed malware-pack verifier against malformed, untrusted engine-version metadata. This does not select or integrate a scanning engine.
+
+**Demonstrated defect:** the old version comparator converted untrusted dotted-decimal components using String.toLong(). The accepted input regex had no component-length bound, so a syntactically accepted oversized version component could throw NumberFormatException during verification rather than returning a typed rejection.
+
+**Correction:**
+- Require exactly three canonical decimal components, each at most 19 digits; reject leading zeroes except the value 0.
+- Compare decimal components by digit length and lexicographic order, avoiding numeric conversion/overflow.
+- Return invalid-engine-version for malformed or unbounded pack metadata and retain engine-version-incompatible for a well-formed but newer minimum version.
+- Add regression tests for a 19-digit component above signed-Long range and a 100-digit component.
+
+**Changed paths:**
+- app/src/main/java/org/akefadaka/aegis/SignedMalwarePackVerifier.kt
+- app/src/test/java/org/akefadaka/aegis/SignedMalwarePackVerifierTest.kt
+
+**Implementation commits:** 3b5a3f7372d9d83b9a89ad3b1acc0bc0d40e7026, 83c70a7f024aaa2e1c08296b9400bd860fff4d25.
+
+**Exact-SHA verification:** [Android CI run #47264723531](https://github.com/akefadaka-git/aegis_one/actions/runs/47264723531), head SHA 83c70a7f024aaa2e1c08296b9400bd860fff4d25: **SUCCESS**. Gitleaks, Gradle build/unit tests/lint/APK/SBOM generation, API 35 emulator instrumentation, SBOM validation and evidence upload all passed. The two new regression cases passed in both debug and release unit-test variants; each verifier test report records 11 tests, 0 failures, 0 errors and 0 skipped.
+
+- Android instrumentation XML: 26 tests, 0 failures, 0 errors, 0 skipped.
+- Connected Android HTML reports: 12 files, including app summary and test-class pages.
+- Unit-test XML: 18 files; 72 test executions across module and debug/release tasks, 0 failures, 0 errors and 0 skipped.
+- Artifact ID 15808059328; SHA-256 55d9ecdd1b172f6b190dc5911eeacd6e4e1e888eb75c8bf663f75e898ca4c456; artifact is bound to the exact head SHA and retained through 2027-03-04.
+
+**Status:** A3.26 emulator instrumentation remains verified on its exact candidate. Report retention is implemented and artifact-inspected. A3.26.1 verifier hardening is **BOUNDED IMPLEMENTATION VERIFIED**, not completion of the malware-engine workstream. No native YARA/YARA-X engine, third-party rules, maintained signature corpus, pack parser/activation, signing private key, update service, downloads, or production trust root were added. YARA-X remains isolated and unaccepted pending its independent setup, provenance, ABI, runtime and safety gates.
+
+**Repository controls:** Existing branch only. Latest verified code SHA is 83c70a7f024aaa2e1c08296b9400bd860fff4d25; main remains 570b6fe5abfcf0d7b369af63e211ab937bfe4024. No merge, release, device enrollment, production mutation or deployment occurred.
+
+**Immediate next bounded A3.26.1 work:** specify and test the canonical signed-pack manifest/payload parser and rule-provenance validation without activating a publisher, updater, engine or trust root. Keep the engine choice and YARA-X decision gated.
