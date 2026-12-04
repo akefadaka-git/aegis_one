@@ -52,12 +52,10 @@ object SignedRuleCatalogParser {
         for (line in lines.drop(1)) {
             if (line.toByteArray(Charsets.UTF_8).size > MAX_LINE_BYTES) return Result.Invalid("catalog-line-too-long")
             val fields = line.split('\t')
-            if (fields.size != 7 || fields.any { it.isEmpty() || it != it.trim() }) {
+            if (fields.size != 6 || fields.any { it.isEmpty() || it != it.trim() }) {
                 return Result.Invalid("provenance-fields-invalid")
             }
-            val (id, author, source, license, version, digest, marker) = fields
-            // The final marker is reserved and fixed to make accidental short records fail closed.
-            if (marker != "rule") return Result.Invalid("provenance-record-invalid")
+            val (id, author, source, license, version, digest) = fields
             if (!id.matches(idPattern)) return Result.Invalid("provenance-rule-id-invalid")
             if (previousId != null && previousId >= id) return Result.Invalid("provenance-order-or-duplicate")
             if (author.length > 160 || author.any { it.code < 0x20 }) return Result.Invalid("provenance-author-invalid")
