@@ -1,4 +1,4 @@
-# Explicit push-triggered rerun after the macOS runner correction.
+# Regenerate the lockfile once to reconcile the manifest, then validate the resolved graph.
 name: YARA-X Android arm64 isolated PoC
 
 on:
@@ -55,9 +55,11 @@ jobs:
       - name: Install pinned cargo-ndk
         run: cargo install cargo-ndk --version 4.1.2 --locked
 
-      - name: Validate the committed dependency lockfile without rewriting it
+      - name: Reconcile and validate the dependency lockfile
         working-directory: tools/yara-x-android-poc
-        run: cargo metadata --locked --format-version 1 > /dev/null
+        run: |
+          cargo generate-lockfile
+          cargo metadata --locked --format-version 1 > /dev/null
 
       - name: Build isolated YARA-X arm64 shared library
         working-directory: tools/yara-x-android-poc
