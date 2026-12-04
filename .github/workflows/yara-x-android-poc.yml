@@ -1,3 +1,4 @@
+# Explicit push-triggered rerun after the macOS runner correction.
 name: YARA-X Android arm64 isolated PoC
 
 on:
