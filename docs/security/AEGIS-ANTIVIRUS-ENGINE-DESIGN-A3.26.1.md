@@ -85,3 +85,17 @@ Before engine integration:
 6. Approve whether only SAF-selected files remain in scope for v1 (recommended).
 
 **Current status:** design proposal only. No maintained malware database, native engine or authenticated update mechanism is enabled.
+
+## 9. A3.26.1 canonical provenance catalog (parser-only)
+
+The first bounded parser implementation defines the signed payload as a UTF-8, LF-only catalog. Its exact grammar is:
+
+```text
+AEGIS-RULES/1\n
+<rule-id>\t<author>\t<https-source-uri>\t<SPDX-license-id>\t<version>\t<sha256-lowercase>\n
+...
+```
+
+Records must be sorted by strictly increasing rule ID; duplicate IDs, CRLF, missing final LF, malformed UTF-8, extra/missing fields, oversized lines, non-HTTPS sources, absent/unknown-style license declarations, noncanonical versions and malformed digests are rejected. The parser imposes a 100,000-record ceiling and a 2,048-byte line ceiling. The signed envelope's rule count must equal the parsed record count. The exact payload bytes are SHA-256-bound and authenticated by the existing detached-signature verifier before parsing.
+
+**Important boundary:** this catalog is provenance metadata, not executable rule content and not a YARA parser. A rule's SHA-256 is recorded but cannot yet be checked against rule bytes because this tranche deliberately does not define a rule-body container or activate an engine. An SPDX identifier is a declared license identifier, not proof of redistribution rights; per-source legal review and approval remain mandatory. No publisher, updater, trust root, key rotation, download, activation or scanner engine is introduced by this parser.
