@@ -1,4 +1,4 @@
-# Run the arm64 Android guest on Linux x86_64 with QEMU TCG; avoid macOS/HVF.
+# Run the arm64 Android guest natively on a Linux ARM64 host.
 # Exact-SHA verification rerun after committing the reconciled Cargo.lock.
 name: YARA-X Android arm64 isolated PoC
 
@@ -25,10 +25,8 @@ concurrency:
 jobs:
   arm64-android-runtime:
     name: Build and run YARA-X on Android arm64
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
-    env:
-      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
       - name: Checkout exact source
         uses: actions/checkout@v5
@@ -46,6 +44,12 @@ jobs:
         with:
           packages: 'platform-tools emulator'
 
+      - name: Verify ARM64 Linux host and emulator tools
+        run: |
+          test "$(uname -m)" = "aarch64"
+          file "$ANDROID_HOME/emulator/emulator"
+          "$ANDROID_HOME/emulator/emulator" -version
+
       - name: Install NDK and Android arm64 system image
         run: |
           sdkmanager "ndk;27.2.12479018" "platform-tools" "platforms;android-35" "system-images;android-35;google_apis;arm64-v8a"
@@ -53,7 +57,7 @@ jobs:
           echo "ANDROID_NDK_HOME=$PINNED_NDK" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$PINNED_NDK" >> "$GITHUB_ENV"
           echo "ANDROID_NDK=$PINNED_NDK" >> "$GITHUB_ENV"
-          echo "$PINNED_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_PATH"
+          echo "$PINNED_NDK/toolchains/llvm/prebuilt/linux-aarch64/bin" >> "$GITHUB_PATH"
 
       - name: Install pinned cargo-ndk
         run: cargo install cargo-ndk --version 4.1.2 --locked
@@ -93,7 +97,7 @@ jobs:
           target: google_apis
           arch: arm64-v8a
           profile: pixel_6
-          emulator-options: -accel off -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none
           disable-animations: true
           script: |
             adb wait-for-device
