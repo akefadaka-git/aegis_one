@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: aegis-yara-x-android-poc-${{ github.ref }}
@@ -58,8 +58,12 @@ jobs:
       - name: Reconcile and validate the dependency lockfile
         working-directory: tools/yara-x-android-poc
         run: |
-          cargo generate-lockfile
-          cargo metadata --locked --format-version 1 > /dev/null
+          if cargo metadata --locked --format-version 1 > /dev/null 2>&1; then
+            echo "Committed dependency lockfile is current."
+          else
+            cargo generate-lockfile
+            cargo metadata --locked --format-version 1 > /dev/null
+          fi
 
       - name: Build isolated YARA-X arm64 shared library
         working-directory: tools/yara-x-android-poc
@@ -86,7 +90,7 @@ jobs:
           target: google_apis
           arch: arm64-v8a
           profile: pixel_6
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none
+          emulator-options: -accel off -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none
           disable-animations: true
           script: |
             adb wait-for-device
@@ -106,3 +110,17 @@ jobs:
             tools/yara-x-android-poc/target/android-libs/arm64-v8a/yara-poc-test
             tools/yara-x-android-poc/Cargo.lock
           if-no-files-found: warn
+
+      - name: Commit reconciled dependency lockfile
+        if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        working-directory: tools/yara-x-android-poc
+        run: |
+          if ! git diff --quiet -- Cargo.lock; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add Cargo.lock
+            git commit -m "chore(a3.26.2): reconcile YARA-X dependency lockfile"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          else
+            echo "No lockfile reconciliation commit is required."
+          fi
