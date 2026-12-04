@@ -55,7 +55,12 @@ object SignedRuleCatalogParser {
             if (fields.size != 6 || fields.any { it.isEmpty() || it != it.trim() }) {
                 return Result.Invalid("provenance-fields-invalid")
             }
-            val (id, author, source, license, version, digest) = fields
+            val id = fields[0]
+            val author = fields[1]
+            val source = fields[2]
+            val license = fields[3]
+            val version = fields[4]
+            val digest = fields[5]
             if (!id.matches(idPattern)) return Result.Invalid("provenance-rule-id-invalid")
             if (previousId != null && previousId >= id) return Result.Invalid("provenance-order-or-duplicate")
             if (author.length > 160 || author.any { it.code < 0x20 }) return Result.Invalid("provenance-author-invalid")
