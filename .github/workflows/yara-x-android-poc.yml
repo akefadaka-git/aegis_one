@@ -1,4 +1,5 @@
-# Regenerate the lockfile once to reconcile the manifest, then validate the resolved graph.
+# TCG software CPU fallback is required on hosted macOS arm64 runners without HVF.
+# Exact-SHA verification rerun after committing the reconciled Cargo.lock.
 name: YARA-X Android arm64 isolated PoC
 
 on:
@@ -26,6 +27,8 @@ jobs:
     name: Build and run YARA-X on Android arm64
     runs-on: macos-15
     timeout-minutes: 90
+    env:
+      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
       - name: Checkout exact source
         uses: actions/checkout@v5
