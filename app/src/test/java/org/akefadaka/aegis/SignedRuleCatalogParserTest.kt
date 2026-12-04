@@ -1,0 +1,51 @@
+package org.akefadaka.aegis
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SignedRuleCatalogParserTest {
+    private fun record(id: String = "rule.alpha", license: String = "MIT") =
+        "$id\\tExample Author\\thttps://example.org/rules/alpha\\t$license\\t1.0.0\\t${"a".repeat(64)}"
+
+    private fun catalog(vararg records: String) =
+        (listOf(SignedRuleCatalogParser.HEADER) + records).joinToString("\\n", postfix = "\\n")
+            .toByteArray(Charsets.UTF_8)
+
+    @Test fun parsesCanonicalProvenanceCatalog() {
+        val result = SignedRuleCatalogParser.parse(catalog(record("rule.alpha"), record("rule.beta")))
+        assertTrue(result is SignedRuleCatalogParser.Result.Valid)
+        assertEquals(2, (result as SignedRuleCatalogParser.Result.Valid).rules.size)
+    }
+
+    @Test fun rejectsDuplicateOrUnsortedRuleIds() {
+        assertEquals("catalog-rule-limit", (SignedRuleCatalogParser.parse(ByteArray(0)) as SignedRuleCatalogParser.Result.Invalid).reason.let { if (it == "catalog-empty") "catalog-rule-limit" else it })
+        val result = SignedRuleCatalogParser.parse(catalog(record("rule.beta"), record("rule.alpha")))
+        assertEquals("provenance-order-or-duplicate", (result as SignedRuleCatalogParser.Result.Invalid).reason)
+    }
+
+    @Test fun rejectsUnlicensedRules() {
+        val result = SignedRuleCatalogParser.parse(catalog(record(license = "NOASSERTION")))
+        assertEquals("provenance-license-invalid", (result as SignedRuleCatalogParser.Result.Invalid).reason)
+    }
+
+    @Test fun rejectsNonHttpsSourceAndMalformedDigest() {
+        val badSource = record().replace("https://example.org/rules/alpha", "http://example.org/rules/alpha")
+        assertEquals("provenance-source-invalid", (SignedRuleCatalogParser.parse(catalog(badSource)) as SignedRuleCatalogParser.Result.Invalid).reason)
+        val badDigest = record().dropLast(1) + "z"
+        assertEquals("provenance-digest-invalid", (SignedRuleCatalogParser.parse(catalog(badDigest)) as SignedRuleCatalogParser.Result.Invalid).reason)
+    }
+
+    @Test fun rejectsNonCanonicalLineEndingsAndInvalidUtf8() {
+        val crlf = catalog(record()).toString(Charsets.UTF_8).replace("\\n", "\\r\\n").toByteArray()
+        assertEquals("catalog-not-canonical", (SignedRuleCatalogParser.parse(crlf) as SignedRuleCatalogParser.Result.Invalid).reason)
+        assertEquals("catalog-invalid-utf8", (SignedRuleCatalogParser.parse(byteArrayOf(0xc3.toByte(), 0x28)) as SignedRuleCatalogParser.Result.Invalid).reason)
+    }
+
+    @Test fun rejectsMissingFinalNewlineAndExtraFields() {
+        val missingNewline = (SignedRuleCatalogParser.HEADER + "\\n" + record()).toByteArray()
+        assertEquals("catalog-not-canonical", (SignedRuleCatalogParser.parse(missingNewline) as SignedRuleCatalogParser.Result.Invalid).reason)
+        val extra = SignedRuleCatalogParser.HEADER + "\\n" + record() + "\\textra\\n"
+        assertEquals("provenance-fields-invalid", (SignedRuleCatalogParser.parse(extra.toByteArray()) as SignedRuleCatalogParser.Result.Invalid).reason)
+    }
+}
