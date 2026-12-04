@@ -99,3 +99,18 @@ AEGIS-RULES/1\n
 Records must be sorted by strictly increasing rule ID; duplicate IDs, CRLF, missing final LF, malformed UTF-8, extra/missing fields, oversized lines, non-HTTPS sources, absent/unknown-style license declarations, noncanonical versions and malformed digests are rejected. The parser imposes a 100,000-record ceiling and a 2,048-byte line ceiling. The signed envelope's rule count must equal the parsed record count. The exact payload bytes are SHA-256-bound and authenticated by the existing detached-signature verifier before parsing.
 
 **Important boundary:** this catalog is provenance metadata, not executable rule content and not a YARA parser. A rule's SHA-256 is recorded but cannot yet be checked against rule bytes because this tranche deliberately does not define a rule-body container or activate an engine. An SPDX identifier is a declared license identifier, not proof of redistribution rights; per-source legal review and approval remain mandatory. No publisher, updater, trust root, key rotation, download, activation or scanner engine is introduced by this parser.
+
+
+## 10. A3.26.1 separately framed rule-body container
+
+The opaque rule bodies are carried separately from the UTF-8 provenance catalog in an `AEGIS-BODIES/1` binary container. All integers are unsigned-width fields encoded big-endian, except that implementations reject values outside their positive supported bounds.
+
+- Magic: the 14 ASCII bytes `AEGIS-BODIES/1\n`.
+- Record count: uint32; must equal the catalog rule count.
+- Each record, in the exact catalog order: uint16 rule-ID byte length (1–128), ASCII rule-ID bytes, uint32 body byte length (1–1,048,576), then exactly that many opaque body bytes.
+- Container size is limited to 64 MiB. Duplicate, missing, reordered or unexpected IDs; truncated records; unsupported ID bytes; invalid lengths; and trailing bytes are rejected.
+- Each body's SHA-256 is computed over its exact bytes and compared with the lowercase digest in the corresponding catalog record. The parser returns opaque bytes only; it does not interpret or execute rule syntax.
+
+The detached signature now binds both the canonical catalog digest and the SHA-256 digest of the complete body-container bytes, in addition to the existing envelope fields. Verification authenticates the signature before parsing the catalog/container and only accepts after every body digest matches. Thus changing a body or its framing invalidates the signature; a signed but internally mismatched catalog/body pair is also rejected.
+
+This is a format/parser contract only. It does not define a publisher, transport, update channel, signing-key custodian, trust-root rotation, scanner engine, or activation process. No rule body is compiled or executed.
