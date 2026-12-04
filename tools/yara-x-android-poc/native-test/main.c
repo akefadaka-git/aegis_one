@@ -10,7 +10,7 @@ extern int32_t aegis_yara_scan(void *, const uint8_t *, size_t, uint64_t, bool *
 extern void aegis_yara_rules_destroy(void *);
 extern size_t aegis_yara_live_rules(void);
 extern size_t aegis_yara_live_scanners(void);
-#define CHECK(x, msg) do { if (!(x)) { fprintf(stderr, "FAIL: %s\\n", msg); return 1; } } while (0)
+#define CHECK(x, msg) do { if (!(x)) { fprintf(stderr, "FAIL: %s\n", msg); return 1; } } while (0)
 typedef struct {
     void *rules;
     int32_t result;
@@ -18,7 +18,7 @@ typedef struct {
 } concurrent_scan_t;
 static void *run_concurrent_scan(void *opaque) {
     concurrent_scan_t *scan = (concurrent_scan_t *)opaque;
-    const uint8_t fixture[] = "X5O!P%@AP[4\\\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*";
+    const uint8_t fixture[] = "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*";
     scan->matched = false;
     scan->result = aegis_yara_scan(scan->rules, fixture, sizeof(fixture) - 1, 5000, &scan->matched);
     return NULL;
