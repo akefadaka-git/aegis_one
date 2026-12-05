@@ -108,10 +108,41 @@ jobs:
             cargo metadata --locked --format-version 1 > /dev/null
           fi
 
+      - name: Configure host-native Android ARM64 cross toolchain
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y clang lld llvm
+          test "$(dpkg --print-architecture)" = "arm64"
+          file /usr/bin/clang /usr/bin/ld.lld /usr/bin/llvm-ar
+          NDK_SYSROOT="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+          test -d "$NDK_SYSROOT/usr/include"
+          test -d "$NDK_SYSROOT/usr/lib/aarch64-linux-android/26"
+          cat > "$RUNNER_TEMP/aarch64-linux-android26-clang" <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          NDK_SYSROOT="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+          exec /usr/bin/clang --target=aarch64-linux-android26 --sysroot="$NDK_SYSROOT" -fuse-ld=lld "$@"
+          EOF
+          chmod 755 "$RUNNER_TEMP/aarch64-linux-android26-clang"
+          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$RUNNER_TEMP/aarch64-linux-android26-clang" >> "$GITHUB_ENV"
+          echo "CC_aarch64-linux-android=/usr/bin/clang" >> "$GITHUB_ENV"
+          echo "CFLAGS_aarch64-linux-android=--target=aarch64-linux-android26 --sysroot=$NDK_SYSROOT" >> "$GITHUB_ENV"
+          echo "CXX_aarch64-linux-android=/usr/bin/clang++" >> "$GITHUB_ENV"
+          echo "CXXFLAGS_aarch64-linux-android=--target=aarch64-linux-android26 --sysroot=$NDK_SYSROOT" >> "$GITHUB_ENV"
+          echo "AR_aarch64-linux-android=/usr/bin/llvm-ar" >> "$GITHUB_ENV"
+          echo "RANLIB_aarch64-linux-android=/usr/bin/llvm-ranlib" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/aarch64-linux-android26-clang" --version
+          /usr/bin/ld.lld --version
+
       - name: Build isolated YARA-X arm64 shared library
         working-directory: tools/yara-x-android-poc
         run: |
-          cargo ndk --target arm64-v8a --platform 26 --output-dir target/android-libs build --release --locked
+          set -euo pipefail
+          cargo build --target aarch64-linux-android --release --locked
+          mkdir -p target/android-libs/arm64-v8a
+          install -m 755 target/aarch64-linux-android/release/libaegis_yara_poc.so target/android-libs/arm64-v8a/libaegis_yara_poc.so
           test -s target/android-libs/arm64-v8a/libaegis_yara_poc.so
           file target/android-libs/arm64-v8a/libaegis_yara_poc.so
           llvm-readelf -h target/android-libs/arm64-v8a/libaegis_yara_poc.so
@@ -119,12 +150,13 @@ jobs:
       - name: Compile Android arm64 native acceptance executable
         working-directory: tools/yara-x-android-poc
         run: |
-          aarch64-linux-android26-clang native-test/main.c \
+          "$RUNNER_TEMP/aarch64-linux-android26-clang" native-test/main.c \
             -L target/android-libs/arm64-v8a \
             -Wl,-rpath,'$ORIGIN' -laegis_yara_poc \
             -pthread \
             -o target/android-libs/arm64-v8a/yara-poc-test
           file target/android-libs/arm64-v8a/yara-poc-test
+          llvm-readelf -h target/android-libs/arm64-v8a/yara-poc-test
 
       - name: Run native library and scanner tests on Android arm64 emulator
         uses: reactivecircus/android-emulator-runner@v2
