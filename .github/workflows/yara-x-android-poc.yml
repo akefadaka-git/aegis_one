@@ -122,9 +122,20 @@ jobs:
           #!/usr/bin/env bash
           set -euo pipefail
           NDK_SYSROOT="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
-          UNWIND_LIB="$(find "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64" -type f -name 'libunwind.a' -print -quit)"
-          test -n "$UNWIND_LIB"
-          echo "ANDROID_NDK_UNWIND_LIB_DIR=$(dirname "$UNWIND_LIB")" >> "$GITHUB_ENV"
+          # Only accept the Android ARM64 runtime from the target sysroot.
+          # NDK host support libraries under lib/x86_64-unknown-linux-gnu are
+          # Linux-host binaries and must never enter an Android link search path.
+          UNWIND_LIB="$(find "$NDK_SYSROOT/usr/lib/aarch64-linux-android" -type f -name 'libunwind.a' -print -quit)"
+          test -n "$UNWIND_LIB" || { echo "Android ARM64 libunwind.a not found in NDK target sysroot" >&2; exit 1; }
+          archive_member="$(/usr/bin/llvm-ar t "$UNWIND_LIB" | head -n 1)"
+          test -n "$archive_member" || { echo "Android ARM64 libunwind archive is empty" >&2; exit 1; }
+          verify_dir="$(mktemp -d)"
+          trap 'rm -rf "$verify_dir"' EXIT
+          (cd "$verify_dir" && /usr/bin/llvm-ar x "$UNWIND_LIB" "$archive_member")
+          /usr/bin/llvm-readelf -h "$verify_dir/$archive_member" | grep -Eq 'Machine:.*AArch64' || {
+            echo "NDK libunwind archive member is not AArch64" >&2
+            exit 1
+          }
           exec /usr/bin/clang --target=aarch64-linux-android26 --sysroot="$NDK_SYSROOT" -L"$(dirname "$UNWIND_LIB")" -fuse-ld=lld "$@"
           EOF
           chmod 755 "$RUNNER_TEMP/aarch64-linux-android26-clang"
