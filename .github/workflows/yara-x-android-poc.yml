@@ -127,7 +127,7 @@ jobs:
           test -n "$RESOURCE_DIR"
           # Android uses compiler-rt, not the host GCC runtime. Pin the target
           # builtins archive from this exact NDK resource directory.
-          BUILTINS="$RESOURCE_DIR/lib/linux/aarch64/libclang_rt.builtins-aarch64-android.a"
+          BUILTINS="$RESOURCE_DIR/lib/linux/libclang_rt.builtins-aarch64-android.a"
           if [ ! -s "$BUILTINS" ]; then
             echo "Missing Android ARM64 compiler-rt builtins: $BUILTINS" >&2
             find "$NDK_CLANG_ROOT" -type f -name 'libclang_rt.builtins*' -print >&2
