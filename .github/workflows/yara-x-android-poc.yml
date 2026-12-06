@@ -207,7 +207,7 @@ jobs:
       - name: Compile Android arm64 native acceptance executable
         working-directory: tools/yara-x-android-poc
         run: |
-          "$RUNNER_TEMP/aarch64-linux-android26-clang" native-test/main.c \
+          "$RUNNER_TEMP/aarch64-linux-android26-clang" -I include native-test/main.c \
             -L target/android-libs/arm64-v8a \
             -Wl,-rpath,'$ORIGIN' -laegis_yara_poc \
             -pthread \
@@ -381,16 +381,17 @@ jobs:
               "PASS:8 invalid compile inputs rejected",
               "PASS:9 handle lifecycle and stale-handle rejection",
               "PASS:10 null destruction rejected",
-              "PASS: all 10 Android ARM64 scanner and ABI acceptance checks",
+              "PASS:11 destruction does not invalidate an admitted scan",
+              "PASS: all 11 Android ARM64 scanner and ABI acceptance checks",
           ]
           missing = [item for item in checks if item not in log]
           if missing:
               raise SystemExit("FAIL: missing native acceptance evidence: " + "; ".join(missing))
-          manifest["acceptance_tests"] = checks[:10]
+          manifest["acceptance_tests"] = checks[:11]
           manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
           print("PASS: exact source SHA and workflow run ID bound to manifest")
           print("PASS: ARM64 guest boot and ABI verified")
-          print("PASS: all 10 scanner and ABI acceptance checks individually evidenced")
+          print("PASS: all 11 scanner and ABI acceptance checks individually evidenced")
           PY
       - name: Preserve native PoC evidence
         if: always()
