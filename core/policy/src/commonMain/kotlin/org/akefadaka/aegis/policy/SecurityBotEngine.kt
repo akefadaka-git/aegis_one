@@ -39,7 +39,9 @@ data class SecurityBotFinding(
     val code: SecurityFindingCode,
     val severity: SecurityBotSeverity,
     val recommendation: SecurityBotRecommendation
-)
+) {
+    init { require(botId.matches(Regex("[a-z][a-z0-9-]{1,63}"))) }
+}
 
 data class SecurityBotAssessment(
     val findings: List<SecurityBotFinding>,
@@ -146,25 +148,32 @@ data class IrokaSecurityAssessmentRequest(
     val schemaVersion: Int = 1
 ) {
     init {
-        require(requestId.isNotBlank() && nonce.isNotBlank() && deviceRef.isNotBlank())
-        require(policyVersion.isNotBlank() && schemaVersion == 1)
+        require(requestId.isNotBlank() && requestId.length <= 128)
+        require(nonce.length in 16..256 && nonce.all { it.isLetterOrDigit() || it == '-' || it == '_' || it == '.' || it == ':' })
+        require(deviceRef.matches(Regex("[a-f0-9]{64}")))
+        require(policyVersion.isNotBlank() && policyVersion.length <= 128 && schemaVersion == 1)
         require(findings.size <= 256)
     }
 }
 
 data class IrokaGovernanceReceipt(
+    val schemaVersion: Int,
     val requestId: String,
     val nonce: String,
+    val deviceRef: String,
     val policyVersion: String,
     val decision: IrokaGovernanceDecision,
-    val issuedAtEpochMillis: Long,
-    val expiresAtEpochMillis: Long,
+    val issuedAtEpochSeconds: Long,
+    val expiresAtEpochSeconds: Long,
     val keyId: String,
     val signature: ByteArray
 ) {
     init {
-        require(requestId.isNotBlank() && nonce.isNotBlank() && policyVersion.isNotBlank())
-        require(issuedAtEpochMillis >= 0 && expiresAtEpochMillis > issuedAtEpochMillis)
+        require(schemaVersion == 1)
+        require(requestId.isNotBlank() && nonce.length in 16..256 && deviceRef.matches(Regex("[a-f0-9]{64}")))
+        require(policyVersion.isNotBlank())
+        require(issuedAtEpochSeconds >= 0 && expiresAtEpochSeconds > issuedAtEpochSeconds)
+        require(expiresAtEpochSeconds - issuedAtEpochSeconds <= 60)
         require(keyId.isNotBlank() && signature.isNotEmpty())
     }
 }
@@ -192,20 +201,22 @@ class IrokaSecurityBridge(
     private val transport: IrokaSecurityTransport,
     private val verifier: IrokaReceiptVerifier
 ) {
-    fun requestAssessment(request: IrokaSecurityAssessmentRequest, nowEpochMillis: Long): IrokaBridgeResult {
-        if (nowEpochMillis < 0) return IrokaBridgeResult(IrokaGovernanceDecision.ESCALATE, reasonCode = "INVALID_CLOCK")
+    fun requestAssessment(request: IrokaSecurityAssessmentRequest, nowEpochSeconds: Long): IrokaBridgeResult {
+        if (nowEpochSeconds < 0) return IrokaBridgeResult(IrokaGovernanceDecision.ESCALATE, reasonCode = "INVALID_CLOCK")
         val receipt = try {
             transport.requestGovernanceAssessment(request)
         } catch (_: RuntimeException) {
             null
         } ?: return IrokaBridgeResult(IrokaGovernanceDecision.ESCALATE, reasonCode = "IROKA_UNAVAILABLE")
-        val bindingAndTimeValid = receipt.requestId == request.requestId &&
+        val bindingAndTimeValid = receipt.schemaVersion == request.schemaVersion &&
+            receipt.requestId == request.requestId &&
             receipt.nonce == request.nonce &&
+            receipt.deviceRef == request.deviceRef &&
             receipt.policyVersion == request.policyVersion &&
-            nowEpochMillis >= receipt.issuedAtEpochMillis &&
-            nowEpochMillis < receipt.expiresAtEpochMillis
+            nowEpochSeconds >= receipt.issuedAtEpochSeconds &&
+            nowEpochSeconds < receipt.expiresAtEpochSeconds
         val signatureValid = if (bindingAndTimeValid) {
-            try { verifier.verify(request, receipt, nowEpochMillis) }
+            try { verifier.verify(request, receipt, nowEpochSeconds) }
             catch (_: RuntimeException) { false }
         } else false
         if (!signatureValid) {
