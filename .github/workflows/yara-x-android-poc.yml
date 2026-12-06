@@ -129,7 +129,8 @@ jobs:
           test -x /usr/bin/ld.lld
           TARGET_TRIPLE="$(/usr/bin/clang --target=aarch64-linux-android26 --sysroot="$NDK_SYSROOT" -print-target-triple)"
           echo "Native Clang Android target triple: $TARGET_TRIPLE"
-          printf '%s\\n' "$TARGET_TRIPLE" | grep -E '^aarch64-unknown-linux-android(26)?
+          echo "$TARGET_TRIPLE" | grep -E "^aarch64-unknown-linux-android(26)?$"
+          cat > "$RUNNER_TEMP/aarch64-linux-android26-clang" <<'EOF'
           #!/usr/bin/env bash
           set -euo pipefail
           NDK_TOOLCHAIN_ROOT="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64"
