@@ -46,7 +46,7 @@ class SecurityBotEngineTest {
         assertEquals(IrokaGovernanceDecision.ESCALATE, unavailable.requestAssessment(request, 100).decision)
 
         val receipt = IrokaGovernanceReceipt(1, "wrong-request", "0123456789abcdef0123456789abcdef", "a".repeat(64), "policy-v1",
-            IrokaGovernanceDecision.ALLOW, 90, 120, "key-1", byteArrayOf(1))
+            IrokaGovernanceDecision.ALLOW, 90, 120, "key-1", ByteArray(64))
         val bridge = IrokaSecurityBridge(
             IrokaSecurityTransport { receipt },
             IrokaReceiptVerifier { _, _, _ -> true }
@@ -59,7 +59,7 @@ class SecurityBotEngineTest {
     @Test fun irokaBridgeRequiresSignatureVerifierAndCurrentBoundReceipt() {
         val request = IrokaSecurityAssessmentRequest("req-2", "0123456789abcdef0123456789abcdef", "b".repeat(64), "policy-v2", emptyList())
         val receipt = IrokaGovernanceReceipt(1, "req-2", "0123456789abcdef0123456789abcdef", "b".repeat(64), "policy-v2",
-            IrokaGovernanceDecision.REQUIRE_APPROVAL, 90, 120, "key-2", byteArrayOf(1))
+            IrokaGovernanceDecision.REQUIRE_APPROVAL, 90, 120, "key-2", ByteArray(64))
         val accepted = IrokaSecurityBridge(
             IrokaSecurityTransport { receipt },
             IrokaReceiptVerifier { _, _, _ -> true }
