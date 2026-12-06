@@ -127,7 +127,279 @@ jobs:
           test -d "$NDK_SYSROOT/usr/lib/aarch64-linux-android/26"
           test -x /usr/bin/clang
           test -x /usr/bin/ld.lld
-          /usr/bin/clang --target=aarch64-linux-android26 --sysroot="$NDK_SYSROOT" -print-target-triple | grep -Fx aarch64-unknown-linux-android
+          TARGET_TRIPLE="$(/usr/bin/clang --target=aarch64-linux-android26 --sysroot="$NDK_SYSROOT" -print-target-triple)"
+          echo "Native Clang Android target triple: $TARGET_TRIPLE"
+          printf "%s\\n" "$TARGET_TRIPLE" | grep -E '^aarch64-unknown-linux-android(26)?
+          cat > "$RUNNER_TEMP/aarch64-linux-android26-clang" <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          NDK_TOOLCHAIN_ROOT="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64"
+          NDK_SYSROOT="$NDK_TOOLCHAIN_ROOT/sysroot"
+          NDK_CLANG_ROOT="$NDK_TOOLCHAIN_ROOT/lib/clang"
+          RESOURCE_DIR="$(find "$NDK_CLANG_ROOT" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          test -n "$RESOURCE_DIR"
+          # Android uses compiler-rt, not the host GCC runtime. Pin the target
+          # builtins archive from this exact NDK resource directory.
+          BUILTINS="$RESOURCE_DIR/lib/linux/libclang_rt.builtins-aarch64-android.a"
+          if [ ! -s "$BUILTINS" ]; then
+            echo "Missing Android ARM64 compiler-rt builtins: $BUILTINS" >&2
+            find "$NDK_CLANG_ROOT" -type f -name 'libclang_rt.builtins*' -print >&2
+            exit 1
+          fi
+          # NDK ships host and target unwind archives in different subtrees.
+          # Enumerate every candidate and accept only an archive containing AArch64 ELF.
+          UNWIND_LIB=""
+          verify_dir="$(mktemp -d)"
+          trap 'rm -rf "$verify_dir"' EXIT
+          while IFS= read -r candidate; do
+            archive_member="$(/usr/bin/llvm-ar t "$candidate" | head -n 1 || true)"
+            [ -n "$archive_member" ] || continue
+            rm -f "$verify_dir/$archive_member"
+            if (cd "$verify_dir" && /usr/bin/llvm-ar x "$candidate" "$archive_member"); then
+              if readelf -h "$verify_dir/$archive_member" 2>/dev/null | grep -Eq 'Machine:.*AArch64'; then
+                UNWIND_LIB="$candidate"
+                break
+              fi
+            fi
+          done < <(find "$ANDROID_NDK_HOME" -type f -name 'libunwind.a' -print)
+          if [ -z "$UNWIND_LIB" ]; then
+            echo "No AArch64 libunwind.a found in pinned NDK; discovered candidates:" >&2
+            find "$ANDROID_NDK_HOME" -type f \( -name 'libunwind.a' -o -name 'libunwind.so' \) -print >&2
+            exit 1
+          fi
+          echo "Using Android ARM64 compiler-rt builtins: $BUILTINS"
+          echo "Using verified Android ARM64 unwind archive: $UNWIND_LIB"
+          exec /usr/bin/clang --target=aarch64-linux-android26 --sysroot="$NDK_SYSROOT" --rtlib=compiler-rt --unwindlib=libunwind -resource-dir="$RESOURCE_DIR" -L"$(dirname "$UNWIND_LIB")" -fuse-ld=lld "$@"
+          EOF
+          chmod 755 "$RUNNER_TEMP/aarch64-linux-android26-clang"
+          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$RUNNER_TEMP/aarch64-linux-android26-clang" >> "$GITHUB_ENV"
+          echo "CC_aarch64-linux-android=/usr/bin/clang" >> "$GITHUB_ENV"
+          echo "CFLAGS_aarch64-linux-android=--target=aarch64-linux-android26 --sysroot=$NDK_SYSROOT" >> "$GITHUB_ENV"
+          echo "CXX_aarch64-linux-android=/usr/bin/clang++" >> "$GITHUB_ENV"
+          echo "CXXFLAGS_aarch64-linux-android=--target=aarch64-linux-android26 --sysroot=$NDK_SYSROOT" >> "$GITHUB_ENV"
+          echo "AR_aarch64-linux-android=/usr/bin/llvm-ar" >> "$GITHUB_ENV"
+          echo "RANLIB_aarch64-linux-android=/usr/bin/llvm-ranlib" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/aarch64-linux-android26-clang" --version
+          /usr/bin/ld.lld --version
+
+      - name: Build isolated YARA-X arm64 shared library
+        working-directory: tools/yara-x-android-poc
+        run: |
+          set -euo pipefail
+          cargo build --target aarch64-linux-android --release --locked
+          mkdir -p target/android-libs/arm64-v8a
+          install -m 755 target/aarch64-linux-android/release/libaegis_yara_poc.so target/android-libs/arm64-v8a/libaegis_yara_poc.so
+          test -s target/android-libs/arm64-v8a/libaegis_yara_poc.so
+          file target/android-libs/arm64-v8a/libaegis_yara_poc.so
+          llvm-readelf -h target/android-libs/arm64-v8a/libaegis_yara_poc.so
+
+      - name: Compile Android arm64 native acceptance executable
+        working-directory: tools/yara-x-android-poc
+        run: |
+          "$RUNNER_TEMP/aarch64-linux-android26-clang" native-test/main.c \
+            -L target/android-libs/arm64-v8a \
+            -Wl,-rpath,'$ORIGIN' -laegis_yara_poc \
+            -pthread \
+            -o target/android-libs/arm64-v8a/yara-poc-test
+          file target/android-libs/arm64-v8a/yara-poc-test
+          llvm-readelf -h target/android-libs/arm64-v8a/yara-poc-test
+
+      - name: Run native library and scanner tests on Android arm64 emulator
+        env:
+          # The hosted ARM64 runner has no KVM. Android Emulator requires this
+          # explicit opt-in before software (TCG) emulation will start.
+          ANDROID_I_WANT_MY_TCG: "yes"
+        run: |
+          set -euo pipefail
+          SYSTEM_IMAGE="system-images;android-35;google_apis;arm64-v8a"
+          EMULATOR="$ANDROID_HOME/emulator/emulator"
+          QEMU_ENGINE="$ANDROID_HOME/emulator/qemu/linux-aarch64/qemu-system-aarch64"
+          test -x "$QEMU_ENGINE"
+          file "$QEMU_ENGINE"
+          readelf -h "$QEMU_ENGINE" | grep -E 'Class:.*ELF64|Machine:.*AArch64'
+          ldd "$QEMU_ENGINE" | tee "$RUNNER_TEMP/android-arm64-qemu-dependencies.log"
+          if grep -q 'not found' "$RUNNER_TEMP/android-arm64-qemu-dependencies.log"; then
+            echo "ARM64 QEMU engine has unresolved host dependencies." >&2
+            exit 1
+          fi
+          avdmanager create avd --name aegis-arm64 --package "$SYSTEM_IMAGE" --device pixel_6 --force
+          timeout 30s /usr/bin/adb start-server
+          # Hosted ARM64 runners have no KVM. Use TCG and software GLES.
+          # Disable optional host Vulkan/Bluetooth/UWB and preserve Android's
+          # default virtio machine instead of overriding it with generic virt.
+          "$EMULATOR" -avd aegis-arm64 \
+            -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none \
+            -no-metrics -verbose -accel off -gpu swiftshader_indirect \
+            -feature -Vulkan -feature -BluetoothEmulation -feature -Uwb \
+            -port 5554 -qemu -cpu cortex-a57 \
+            > "$RUNNER_TEMP/android-arm64-emulator.log" 2>&1 &
+          emulator_pid=$!
+          emulator_version="$("$ANDROID_HOME/emulator/emulator" -version | head -n 1)"
+          ndk_version="$(awk -F'= ' '/Pkg.Revision/ {print $2}' "$ANDROID_NDK_HOME/source.properties")"
+          echo "ANDROID_EMULATOR_VERSION=$emulator_version" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_VERSION=$ndk_version" >> "$GITHUB_ENV"
+          cleanup() {
+            set +e
+            # Ask the guest console to stop first, but never let adb block cleanup.
+            timeout 5s /usr/bin/adb -s emulator-5554 emu kill >/dev/null 2>&1
+            kill -TERM "$emulator_pid" >/dev/null 2>&1
+            # Reap a normal exit/zombie without an unbounded wait.
+            for attempt in $(seq 1 10); do
+              state="$(ps -o stat= -p "$emulator_pid" 2>/dev/null | awk '{print $1}')"
+              if [ -z "$state" ] || [[ "$state" == Z* ]]; then
+                break
+              fi
+              sleep 1
+            done
+            state="$(ps -o stat= -p "$emulator_pid" 2>/dev/null | awk '{print $1}')"
+            if [ -n "$state" ] && [[ "$state" != Z* ]]; then
+              echo "Emulator did not stop after TERM; sending KILL (state=$state)." >&2
+              kill -KILL "$emulator_pid" >/dev/null 2>&1
+              for attempt in $(seq 1 5); do
+                state="$(ps -o stat= -p "$emulator_pid" 2>/dev/null | awk '{print $1}')"
+                if [ -z "$state" ] || [[ "$state" == Z* ]]; then
+                  break
+                fi
+                sleep 1
+              done
+            fi
+            state="$(ps -o stat= -p "$emulator_pid" 2>/dev/null | awk '{print $1}')"
+            if [ -z "$state" ] || [[ "$state" == Z* ]]; then
+              wait "$emulator_pid" >/dev/null 2>&1
+            else
+              echo "Emulator process remains uninterruptible (state=$state); skipping wait to keep cleanup bounded." >&2
+            fi
+          }
+          trap cleanup EXIT
+          ready=false
+          for attempt in $(seq 1 120); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              echo "ARM64 emulator exited before becoming ready:" >&2
+              tail -n 160 "$RUNNER_TEMP/android-arm64-emulator.log" >&2
+              exit 1
+            fi
+            if timeout 5s /usr/bin/adb -s emulator-5554 get-state >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 5
+          done
+          if [ "$ready" != true ]; then
+            echo "ARM64 emulator did not register with native adb:" >&2
+            tail -n 160 "$RUNNER_TEMP/android-arm64-emulator.log" >&2
+            exit 1
+          fi
+          timeout 60s /usr/bin/adb -s emulator-5554 wait-for-device
+          booted=false
+          for attempt in $(seq 1 120); do
+            if [ "$(timeout 10s /usr/bin/adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; then
+              booted=true
+              break
+            fi
+            sleep 5
+          done
+          if [ "$booted" != true ]; then
+            echo "Android guest did not complete boot:" >&2
+            tail -n 160 "$RUNNER_TEMP/android-arm64-emulator.log" >&2
+            exit 1
+          fi
+          guest_abi="$(timeout 10s /usr/bin/adb -s emulator-5554 shell getprop ro.product.cpu.abi | tr -d '\r')"
+          echo "ANDROID_GUEST_ABI=$guest_abi" >> "$GITHUB_ENV"
+          echo "ANDROID_GUEST_BOOTED=true" >> "$GITHUB_ENV"
+          echo "Android guest ABI: $guest_abi"
+          test "$guest_abi" = "arm64-v8a"
+          timeout 120s /usr/bin/adb -s emulator-5554 push tools/yara-x-android-poc/target/android-libs/arm64-v8a/libaegis_yara_poc.so /data/local/tmp/
+          timeout 120s /usr/bin/adb -s emulator-5554 push tools/yara-x-android-poc/target/android-libs/arm64-v8a/yara-poc-test /data/local/tmp/
+          timeout 30s /usr/bin/adb -s emulator-5554 shell chmod 755 /data/local/tmp/yara-poc-test
+          timeout 300s /usr/bin/adb -s emulator-5554 shell 'cd /data/local/tmp && LD_LIBRARY_PATH=/data/local/tmp ./yara-poc-test' | tee "$RUNNER_TEMP/yara-x-arm64-acceptance.log"
+          echo "SCANNER_SUITE_STATUS=passed" >> "$GITHUB_ENV"
+
+      - name: Write exact-SHA native PoC manifest
+        if: always()
+        run: |
+          cat > "$RUNNER_TEMP/aegis-yara-x-android-arm64-manifest.json" <<EOF
+          {
+            "source_sha": "$GITHUB_SHA",
+            "workflow_run_id": "$GITHUB_RUN_ID",
+            "ndk_version": "${ANDROID_NDK_VERSION:-not-recorded}",
+            "emulator_version": "${ANDROID_EMULATOR_VERSION:-not-recorded}",
+            "guest_abi": "${ANDROID_GUEST_ABI:-not-verified}",
+            "guest_booted": ${ANDROID_GUEST_BOOTED:-false},
+            "scanner_suite": "${SCANNER_SUITE_STATUS:-not-passed}"
+          }
+          EOF
+      - name: Validate exact-SHA manifest and seven scanner acceptance checks
+        if: always()
+        env:
+          EXPECTED_SOURCE_SHA: ${{ github.sha }}
+          EXPECTED_RUN_ID: ${{ github.run_id }}
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"])
+          manifest_path = root / "aegis-yara-x-android-arm64-manifest.json"
+          log_path = root / "yara-x-arm64-acceptance.log"
+          if not manifest_path.is_file():
+              raise SystemExit("FAIL: exact-SHA manifest missing")
+          manifest = json.loads(manifest_path.read_text())
+          assert manifest.get("source_sha") == os.environ["EXPECTED_SOURCE_SHA"], "manifest source SHA mismatch"
+          assert manifest.get("workflow_run_id") == os.environ["EXPECTED_RUN_ID"], "manifest workflow run ID mismatch"
+          assert manifest.get("guest_abi") == "arm64-v8a", "Android guest ABI not verified"
+          assert manifest.get("guest_booted") is True, "Android guest boot not verified"
+          assert manifest.get("scanner_suite") == "passed", "scanner suite did not complete"
+          if not log_path.is_file():
+              raise SystemExit("FAIL: native acceptance log missing")
+          log = log_path.read_text(errors="replace")
+          checks = [
+              "PASS:1 shared library loaded and version verified",
+              "PASS:2 YARA rule compilation and handle accounting",
+              "PASS:3 EICAR fixture detected",
+              "PASS:4 benign fixture remains unmatched",
+              "PASS:5 four concurrent scans complete without cross-contamination",
+              "PASS:6 bounded scan timeout surfaced correctly",
+              "PASS:7 scanner and rule resources fully cleaned up",
+              "PASS: all 7 Android ARM64 scanner acceptance checks",
+          ]
+          missing = [item for item in checks if item not in log]
+          if missing:
+              raise SystemExit("FAIL: missing native acceptance evidence: " + "; ".join(missing))
+          manifest["acceptance_tests"] = checks[:7]
+          manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
+          print("PASS: exact source SHA and workflow run ID bound to manifest")
+          print("PASS: ARM64 guest boot and ABI verified")
+          print("PASS: all 7 scanner acceptance checks individually evidenced")
+          PY
+      - name: Preserve native PoC evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aegis-yara-x-android-arm64-poc-${{ github.sha }}
+          path: |
+            tools/yara-x-android-poc/target/android-libs/arm64-v8a/libaegis_yara_poc.so
+            tools/yara-x-android-poc/target/android-libs/arm64-v8a/yara-poc-test
+            tools/yara-x-android-poc/Cargo.lock
+            ${{ runner.temp }}/android-arm64-emulator.log
+            ${{ runner.temp }}/yara-x-arm64-acceptance.log
+            ${{ runner.temp }}/aegis-yara-x-android-arm64-manifest.json
+          if-no-files-found: warn
+
+      - name: Commit reconciled dependency lockfile
+        if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        working-directory: tools/yara-x-android-poc
+        run: |
+          if ! git diff --quiet -- Cargo.lock; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add Cargo.lock
+            git commit -m "chore(a3.26.2): reconcile YARA-X dependency lockfile"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          else
+            echo "No lockfile reconciliation commit is required."
+          fi
+
           cat > "$RUNNER_TEMP/aarch64-linux-android26-clang" <<'EOF'
           #!/usr/bin/env bash
           set -euo pipefail
