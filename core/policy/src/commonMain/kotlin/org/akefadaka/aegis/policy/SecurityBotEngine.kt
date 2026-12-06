@@ -183,7 +183,7 @@ fun interface IrokaSecurityTransport {
 }
 
 fun interface IrokaReceiptVerifier {
-    fun verify(request: IrokaSecurityAssessmentRequest, receipt: IrokaGovernanceReceipt, nowEpochMillis: Long): Boolean
+    fun verify(request: IrokaSecurityAssessmentRequest, receipt: IrokaGovernanceReceipt, nowEpochSeconds: Long): Boolean
 }
 
 data class IrokaBridgeResult(
