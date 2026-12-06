@@ -168,17 +168,20 @@ Those capabilities require their own scope, threat model, consent and authority 
 | P0 isolated YARA-X Android ARM64 runtime | VERIFIED-CLOSED |
 | P0 exact-SHA evidence and artifact | VERIFIED-CLOSED |
 | P1 integration assessment | PREPARED |
-| P1 application/JNI implementation | NOT STARTED |
+| P1.A contract and ADR | FROZEN — commit `6668fa9` |
+| P1.B–C native packaging and Kotlin/JNI adapter | IMPLEMENTED IN SOURCE; exact-SHA verification pending |
+| P1.D production signed-pack admission | BLOCKED — verifier absent |
+| P1.E–F app tests and exact-SHA APK verification | IN PROGRESS — CI run pending |
 | P1 app instrumentation and packaging | NOT RUN |
 | Physical-device validation | NOT RUN |
 | A4 product release assurance | NOT CLOSED |
 | A5 deployment | NOT AUTHORIZED |
 
 **P0 completion:** 100% of the defined P0 acceptance scope.  
-**P1 completion:** 0% implementation; assessment prepared.  
+**P1 completion:** implementation and verification are in progress; P1.A is frozen, P1.B–C source is committed, and P1.D remains blocked by the absent verifier.  
 **Deployment readiness:** **NO-GO**. This is a development proof and integration assessment, not a releasable product.
 
-**Immediate next step:** review/freeze the P1.A integration contract and ADR on this same branch before making any application, JNI, Gradle, Cargo, or native packaging changes.
+**Immediate next step:** complete the exact-SHA Android build, APK native-library inspection and app-process instrumentation tests; then repair the separate APK-delivery workflow and keep production rule activation disabled until the signed-pack verifier is implemented.
 
 ## 5. Repository and authorization controls
 
