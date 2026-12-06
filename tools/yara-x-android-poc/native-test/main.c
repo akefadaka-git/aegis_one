@@ -25,19 +25,23 @@ static void *run_concurrent_scan(void *opaque) {
 }
 int main(void) {
     CHECK(aegis_yara_version() == 1250000u, "shared library load/version");
+    puts("PASS:1 shared library loaded and version verified");
     const char *rule = "rule aegis_eicar_test { strings: $eicar = \"EICAR-STANDARD-ANTIVIRUS-TEST-FILE\" condition: $eicar }";
     const uint8_t fixture[] = "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*";
     void *rules = aegis_yara_rules_compile((const uint8_t *)rule, strlen(rule));
     CHECK(rules != NULL, "harmless YARA rule compilation");
     CHECK(aegis_yara_live_rules() == 1, "compiled rule handle accounting");
+    puts("PASS:2 YARA rule compilation and handle accounting");
     bool matched = false;
     int32_t result = aegis_yara_scan(rules, fixture, sizeof(fixture) - 1, 5000, &matched);
     CHECK(result == 0 && matched, "EICAR test fixture detection");
+    puts("PASS:3 EICAR fixture detected");
     CHECK(aegis_yara_live_scanners() == 0, "scanner cleanup after successful scan");
     const uint8_t benign[] = "ordinary harmless fixture";
     matched = true;
     result = aegis_yara_scan(rules, benign, sizeof(benign) - 1, 5000, &matched);
     CHECK(result == 0 && !matched, "negative fixture");
+    puts("PASS:4 benign fixture remains unmatched");
     CHECK(aegis_yara_live_scanners() == 0, "scanner cleanup after negative scan");
     pthread_t workers[4];
     concurrent_scan_t scans[4] = {0};
@@ -52,6 +56,7 @@ int main(void) {
               "concurrent scanner isolation and matching");
     }
     CHECK(aegis_yara_live_scanners() == 0, "scanner cleanup after concurrent scans");
+    puts("PASS:5 four concurrent scans complete without cross-contamination");
     aegis_yara_rules_destroy(rules);
     CHECK(aegis_yara_live_rules() == 0, "compiled rule cleanup");
     const char *slow_rule = "rule timeout_probe { strings: $needle = \"definitely-not-present\" condition: $needle }";
@@ -64,9 +69,11 @@ int main(void) {
     result = aegis_yara_scan(rules, large, size, 1, &matched);
     free(large);
     CHECK(result == -2, "YARA-X scan timeout surfaced as timeout");
+    puts("PASS:6 bounded scan timeout surfaced correctly");
     CHECK(aegis_yara_live_scanners() == 0, "scanner cleanup after timeout");
     aegis_yara_rules_destroy(rules);
     CHECK(aegis_yara_live_rules() == 0, "rule cleanup after timeout");
-    puts("PASS: load, compile, EICAR match, negative, concurrent isolation, timeout, RAII cleanup");
+    puts("PASS:7 scanner and rule resources fully cleaned up");
+    puts("PASS: all 7 Android ARM64 scanner acceptance checks");
     return 0;
 }

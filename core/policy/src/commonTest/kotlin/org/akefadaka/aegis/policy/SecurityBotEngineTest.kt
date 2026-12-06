@@ -74,4 +74,32 @@ class SecurityBotEngineTest {
         assertEquals(IrokaGovernanceDecision.ESCALATE, invalidSignature.decision)
         assertNull(invalidSignature.receipt)
     }
+
+    @Test fun eachSecuritySignalHasStableFindingAndAuthenticationBurstThreshold() {
+        val engine = SecurityBotEngine()
+        assertEquals(
+            listOf(SecurityFindingCode.MALWARE_SIGNATURE_MATCH),
+            engine.assess(SecurityTelemetrySnapshot(malwareDetected = true)).findings.map { it.code }
+        )
+        assertEquals(
+            listOf(SecurityFindingCode.PHISHING_INDICATOR),
+            engine.assess(SecurityTelemetrySnapshot(phishingDetected = true)).findings.map { it.code }
+        )
+        assertEquals(
+            listOf(SecurityFindingCode.AUDIT_STORAGE_UNAVAILABLE),
+            engine.assess(SecurityTelemetrySnapshot(auditIntegrity = AuditIntegrityState.UNAVAILABLE)).findings.map { it.code }
+        )
+        assertEquals(
+            emptyList(),
+            engine.assess(SecurityTelemetrySnapshot(failedAuthenticationAttempts = 4)).findings.map { it.code }
+        )
+        assertEquals(
+            listOf(SecurityFindingCode.AUTH_FAILURE_BURST),
+            engine.assess(SecurityTelemetrySnapshot(failedAuthenticationAttempts = 5)).findings.map { it.code }
+        )
+        assertEquals(
+            SecurityBotRecommendation.ESCALATE,
+            engine.assess(SecurityTelemetrySnapshot(unexpectedNetworkEgress = true)).recommendation
+        )
+    }
 }

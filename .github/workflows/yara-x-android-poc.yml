@@ -252,7 +252,7 @@ jobs:
           timeout 120s /usr/bin/adb -s emulator-5554 push tools/yara-x-android-poc/target/android-libs/arm64-v8a/libaegis_yara_poc.so /data/local/tmp/
           timeout 120s /usr/bin/adb -s emulator-5554 push tools/yara-x-android-poc/target/android-libs/arm64-v8a/yara-poc-test /data/local/tmp/
           timeout 30s /usr/bin/adb -s emulator-5554 shell chmod 755 /data/local/tmp/yara-poc-test
-          timeout 300s /usr/bin/adb -s emulator-5554 shell 'cd /data/local/tmp && LD_LIBRARY_PATH=/data/local/tmp ./yara-poc-test'
+          timeout 300s /usr/bin/adb -s emulator-5554 shell 'cd /data/local/tmp && LD_LIBRARY_PATH=/data/local/tmp ./yara-poc-test' | tee "$RUNNER_TEMP/yara-x-arm64-acceptance.log"
           echo "SCANNER_SUITE_STATUS=passed" >> "$GITHUB_ENV"
 
       - name: Write exact-SHA native PoC manifest
@@ -265,10 +265,53 @@ jobs:
             "ndk_version": "${ANDROID_NDK_VERSION:-not-recorded}",
             "emulator_version": "${ANDROID_EMULATOR_VERSION:-not-recorded}",
             "guest_abi": "${ANDROID_GUEST_ABI:-not-verified}",
-            "guest_booted": "${ANDROID_GUEST_BOOTED:-false}",
+            "guest_booted": ${ANDROID_GUEST_BOOTED:-false},
             "scanner_suite": "${SCANNER_SUITE_STATUS:-not-passed}"
           }
           EOF
+      - name: Validate exact-SHA manifest and seven scanner acceptance checks
+        if: always()
+        env:
+          EXPECTED_SOURCE_SHA: ${{ github.sha }}
+          EXPECTED_RUN_ID: ${{ github.run_id }}
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"])
+          manifest_path = root / "aegis-yara-x-android-arm64-manifest.json"
+          log_path = root / "yara-x-arm64-acceptance.log"
+          if not manifest_path.is_file():
+              raise SystemExit("FAIL: exact-SHA manifest missing")
+          manifest = json.loads(manifest_path.read_text())
+          assert manifest.get("source_sha") == os.environ["EXPECTED_SOURCE_SHA"], "manifest source SHA mismatch"
+          assert manifest.get("workflow_run_id") == os.environ["EXPECTED_RUN_ID"], "manifest workflow run ID mismatch"
+          assert manifest.get("guest_abi") == "arm64-v8a", "Android guest ABI not verified"
+          assert manifest.get("guest_booted") is True, "Android guest boot not verified"
+          assert manifest.get("scanner_suite") == "passed", "scanner suite did not complete"
+          if not log_path.is_file():
+              raise SystemExit("FAIL: native acceptance log missing")
+          log = log_path.read_text(errors="replace")
+          checks = [
+              "PASS:1 shared library loaded and version verified",
+              "PASS:2 YARA rule compilation and handle accounting",
+              "PASS:3 EICAR fixture detected",
+              "PASS:4 benign fixture remains unmatched",
+              "PASS:5 four concurrent scans complete without cross-contamination",
+              "PASS:6 bounded scan timeout surfaced correctly",
+              "PASS:7 scanner and rule resources fully cleaned up",
+              "PASS: all 7 Android ARM64 scanner acceptance checks",
+          ]
+          missing = [item for item in checks if item not in log]
+          if missing:
+              raise SystemExit("FAIL: missing native acceptance evidence: " + "; ".join(missing))
+          manifest["acceptance_tests"] = checks[:7]
+          manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
+          print("PASS: exact source SHA and workflow run ID bound to manifest")
+          print("PASS: ARM64 guest boot and ABI verified")
+          print("PASS: all 7 scanner acceptance checks individually evidenced")
+          PY
       - name: Preserve native PoC evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -279,6 +322,7 @@ jobs:
             tools/yara-x-android-poc/target/android-libs/arm64-v8a/yara-poc-test
             tools/yara-x-android-poc/Cargo.lock
             ${{ runner.temp }}/android-arm64-emulator.log
+            ${{ runner.temp }}/yara-x-arm64-acceptance.log
             ${{ runner.temp }}/aegis-yara-x-android-arm64-manifest.json
           if-no-files-found: warn
 
