@@ -3,6 +3,9 @@ package org.akefadaka.aegis
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.Locale
+import org.akefadaka.aegis.policy.SecurityBotAssessment
+import org.akefadaka.aegis.policy.SecurityBotEngine
+import org.akefadaka.aegis.policy.SecurityTelemetrySnapshot
 
 data class LocalFileScanResult(
     val fileName: String,
@@ -10,7 +13,14 @@ data class LocalFileScanResult(
     val sha256: String,
     val findings: List<String>,
     val eicarTestMarkerFound: Boolean,
-    val signatureMatches: List<MalwareSignatureMatch>
+    val signatureMatches: List<MalwareSignatureMatch>,
+    val securityBotAssessment: SecurityBotAssessment = SecurityBotEngine().assess(
+        SecurityTelemetrySnapshot(
+            malwareDetected = signatureMatches.any {
+                !it.testOnly && it.severity == MalwareSignatureSeverity.MALICIOUS
+            }
+        )
+    )
 ) {
     val hasIndicators: Boolean get() = findings.isNotEmpty()
 }
