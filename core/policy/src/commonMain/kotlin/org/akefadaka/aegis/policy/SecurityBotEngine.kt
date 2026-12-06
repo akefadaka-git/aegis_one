@@ -1,10 +1,10 @@
-package org.akefadaka.aegisnapshot.policy
+package org.akefadaka.aegis.policy
 
 /**
  * Deterministic local security-analysis bots.
  *
  * Bots emit typed findings only. They do not authenticate principals, grant
- * capabilities, approve actions, mutate policy, or perform protected effectsnapshot.
+ * capabilities, approve actions, mutate policy, or perform protected effects.
  * Their output is advisory input to PolicyEvaluator and the IROKA governance boundary.
  */
 enum class SecurityBotSeverity { INFO, LOW, MEDIUM, HIGH, CRITICAL }
@@ -106,7 +106,7 @@ private class RuntimeAnomalyBot : DeterministicSecurityBot {
     }
 }
 
-/** Fixed roster and stable ordering make identical snapshots produce identical assessmentsnapshot. */
+/** Fixed roster and stable ordering make identical snapshots produce identical assessment. */
 class SecurityBotEngine(
     private val bots: List<DeterministicSecurityBot> = listOf(
         IntegritySecurityBot(), ThreatIntelligenceBot(), PolicyDriftBot(), RuntimeAnomalyBot()
