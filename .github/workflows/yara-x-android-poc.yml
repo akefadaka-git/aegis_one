@@ -93,7 +93,8 @@ jobs:
           echo "ANDROID_NDK_HOME=$PINNED_NDK" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$PINNED_NDK" >> "$GITHUB_ENV"
           echo "ANDROID_NDK=$PINNED_NDK" >> "$GITHUB_ENV"
-          echo "$PINNED_NDK/toolchains/llvm/prebuilt/linux-aarch64/bin" >> "$GITHUB_PATH"
+          # Do not add NDK host executables to PATH: this Linux NDK ships
+          # x86_64-hosted tools, while this job runs on an ARM64 host.
 
       - name: Install pinned cargo-ndk
         run: cargo install cargo-ndk --version 4.1.2 --locked
@@ -115,16 +116,22 @@ jobs:
           sudo apt-get install -y clang lld llvm
           test "$(dpkg --print-architecture)" = "arm64"
           file /usr/bin/clang /usr/bin/ld.lld /usr/bin/llvm-ar
-          NDK_HOST_TAG="linux-aarch64"
-          NDK_TOOLCHAIN_ROOT="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$NDK_HOST_TAG"
+          # Google's pinned Linux NDK package provides x86_64-hosted toolchain
+          # assets; do not execute its host binaries on this ARM64 runner.
+          # Use its target sysroot/runtime assets with Ubuntu's native ARM64 Clang.
+          NDK_TOOLCHAIN_ROOT="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64"
           NDK_SYSROOT="$NDK_TOOLCHAIN_ROOT/sysroot"
-          test -x "$NDK_TOOLCHAIN_ROOT/bin/clang"
+          NDK_CLANG_ROOT="$NDK_TOOLCHAIN_ROOT/lib/clang"
+          test -d "$NDK_TOOLCHAIN_ROOT"
           test -d "$NDK_SYSROOT/usr/include"
           test -d "$NDK_SYSROOT/usr/lib/aarch64-linux-android/26"
+          test -x /usr/bin/clang
+          test -x /usr/bin/ld.lld
+          /usr/bin/clang --target=aarch64-linux-android26 --sysroot="$NDK_SYSROOT" -print-target-triple | grep -Fx aarch64-unknown-linux-android
           cat > "$RUNNER_TEMP/aarch64-linux-android26-clang" <<'EOF'
           #!/usr/bin/env bash
           set -euo pipefail
-          NDK_TOOLCHAIN_ROOT="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-aarch64"
+          NDK_TOOLCHAIN_ROOT="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64"
           NDK_SYSROOT="$NDK_TOOLCHAIN_ROOT/sysroot"
           NDK_CLANG_ROOT="$NDK_TOOLCHAIN_ROOT/lib/clang"
           RESOURCE_DIR="$(find "$NDK_CLANG_ROOT" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
@@ -147,7 +154,7 @@ jobs:
             [ -n "$archive_member" ] || continue
             rm -f "$verify_dir/$archive_member"
             if (cd "$verify_dir" && /usr/bin/llvm-ar x "$candidate" "$archive_member"); then
-              if /usr/bin/llvm-readelf -h "$verify_dir/$archive_member" 2>/dev/null | grep -Eq 'Machine:.*AArch64'; then
+              if readelf -h "$verify_dir/$archive_member" 2>/dev/null | grep -Eq 'Machine:.*AArch64'; then
                 UNWIND_LIB="$candidate"
                 break
               fi
