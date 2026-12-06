@@ -38,15 +38,15 @@ class SecurityBotEngineTest {
     }
 
     @Test fun irokaBridgeRejectsUnavailableOrUnboundReceipts() {
-        val request = IrokaSecurityAssessmentRequest("req-1", "nonce-1", "device-ref", "policy-v1", emptyList())
+        val request = IrokaSecurityAssessmentRequest("req-1", "0123456789abcdef0123456789abcdef", "a".repeat(64), "policy-v1", emptyList())
         val unavailable = IrokaSecurityBridge(
             IrokaSecurityTransport { null },
             IrokaReceiptVerifier { _, _, _ -> true }
         )
         assertEquals(IrokaGovernanceDecision.ESCALATE, unavailable.requestAssessment(request, 100).decision)
 
-        val receipt = IrokaGovernanceReceipt("wrong-request", "nonce-1", "policy-v1",
-            IrokaGovernanceDecision.ALLOW, 90, 200, "key-1", byteArrayOf(1))
+        val receipt = IrokaGovernanceReceipt(1, "wrong-request", "0123456789abcdef0123456789abcdef", "a".repeat(64), "policy-v1",
+            IrokaGovernanceDecision.ALLOW, 90, 120, "key-1", byteArrayOf(1))
         val bridge = IrokaSecurityBridge(
             IrokaSecurityTransport { receipt },
             IrokaReceiptVerifier { _, _, _ -> true }
@@ -57,9 +57,9 @@ class SecurityBotEngineTest {
     }
 
     @Test fun irokaBridgeRequiresSignatureVerifierAndCurrentBoundReceipt() {
-        val request = IrokaSecurityAssessmentRequest("req-2", "nonce-2", "device-ref", "policy-v2", emptyList())
-        val receipt = IrokaGovernanceReceipt("req-2", "nonce-2", "policy-v2",
-            IrokaGovernanceDecision.REQUIRE_APPROVAL, 90, 200, "key-2", byteArrayOf(1))
+        val request = IrokaSecurityAssessmentRequest("req-2", "0123456789abcdef0123456789abcdef", "b".repeat(64), "policy-v2", emptyList())
+        val receipt = IrokaGovernanceReceipt(1, "req-2", "0123456789abcdef0123456789abcdef", "b".repeat(64), "policy-v2",
+            IrokaGovernanceDecision.REQUIRE_APPROVAL, 90, 120, "key-2", byteArrayOf(1))
         val accepted = IrokaSecurityBridge(
             IrokaSecurityTransport { receipt },
             IrokaReceiptVerifier { _, _, _ -> true }
