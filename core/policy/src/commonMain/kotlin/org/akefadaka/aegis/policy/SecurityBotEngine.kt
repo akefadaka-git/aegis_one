@@ -1,0 +1,209 @@
+package org.akefadaka.aegis.policy
+
+/**
+ * Deterministic local security-analysis bots.
+ *
+ * Bots emit typed findings only. They do not authenticate principals, grant
+ * capabilities, approve actions, mutate policy, or perform protected effects.
+ * Their output is advisory input to PolicyEvaluator and the IROKA governance boundary.
+ */
+enum class SecurityBotSeverity { INFO, LOW, MEDIUM, HIGH, CRITICAL }
+enum class SecurityBotRecommendation { ALLOW, DENY, REQUIRE_APPROVAL, ESCALATE }
+enum class AuditIntegrityState { INTACT, TAMPERED, UNAVAILABLE }
+
+enum class SecurityFindingCode {
+    AUDIT_CHAIN_TAMPERED, AUDIT_STORAGE_UNAVAILABLE, SIGNED_ARTIFACT_INVALID,
+    MALWARE_SIGNATURE_MATCH, PHISHING_INDICATOR, PERMISSION_DRIFT, POLICY_STALE,
+    CAPABILITY_EVIDENCE_STALE, CONSENT_MISSING, AUTH_FAILURE_BURST,
+    UNEXPECTED_NETWORK_EGRESS, RESOURCE_EXHAUSTION
+}
+
+data class SecurityTelemetrySnapshot(
+    val auditIntegrity: AuditIntegrityState = AuditIntegrityState.INTACT,
+    val signedArtifactValid: Boolean = true,
+    val malwareDetected: Boolean = false,
+    val phishingDetected: Boolean = false,
+    val permissionDrift: Boolean = false,
+    val policyFresh: Boolean = true,
+    val capabilityEvidenceFresh: Boolean = true,
+    val consentValid: Boolean = true,
+    val failedAuthenticationAttempts: Int = 0,
+    val unexpectedNetworkEgress: Boolean = false,
+    val resourceExhaustion: Boolean = false
+) {
+    init { require(failedAuthenticationAttempts >= 0) }
+}
+
+data class SecurityBotFinding(
+    val botId: String,
+    val code: SecurityFindingCode,
+    val severity: SecurityBotSeverity,
+    val recommendation: SecurityBotRecommendation
+)
+
+data class SecurityBotAssessment(
+    val findings: List<SecurityBotFinding>,
+    val recommendation: SecurityBotRecommendation
+) {
+    val isClean: Boolean get() = findings.isEmpty()
+}
+
+interface DeterministicSecurityBot {
+    val id: String
+    fun inspect(snapshot: SecurityTelemetrySnapshot): List<SecurityBotFinding>
+}
+
+private class IntegritySecurityBot : DeterministicSecurityBot {
+    override val id = "integrity"
+    override fun inspect(s: SecurityTelemetrySnapshot): List<SecurityBotFinding> = buildList {
+        when (s.auditIntegrity) {
+            AuditIntegrityState.INTACT -> Unit
+            AuditIntegrityState.TAMPERED -> add(SecurityBotFinding(id, SecurityFindingCode.AUDIT_CHAIN_TAMPERED,
+                SecurityBotSeverity.CRITICAL, SecurityBotRecommendation.ESCALATE))
+            AuditIntegrityState.UNAVAILABLE -> add(SecurityBotFinding(id, SecurityFindingCode.AUDIT_STORAGE_UNAVAILABLE,
+                SecurityBotSeverity.HIGH, SecurityBotRecommendation.ESCALATE))
+        }
+        if (!s.signedArtifactValid) add(SecurityBotFinding(id, SecurityFindingCode.SIGNED_ARTIFACT_INVALID,
+            SecurityBotSeverity.CRITICAL, SecurityBotRecommendation.DENY))
+    }
+}
+
+private class ThreatIntelligenceBot : DeterministicSecurityBot {
+    override val id = "threat-intelligence"
+    override fun inspect(s: SecurityTelemetrySnapshot): List<SecurityBotFinding> = buildList {
+        if (s.malwareDetected) add(SecurityBotFinding(id, SecurityFindingCode.MALWARE_SIGNATURE_MATCH,
+            SecurityBotSeverity.CRITICAL, SecurityBotRecommendation.DENY))
+        if (s.phishingDetected) add(SecurityBotFinding(id, SecurityFindingCode.PHISHING_INDICATOR,
+            SecurityBotSeverity.HIGH, SecurityBotRecommendation.REQUIRE_APPROVAL))
+    }
+}
+
+private class PolicyDriftBot : DeterministicSecurityBot {
+    override val id = "policy-drift"
+    override fun inspect(s: SecurityTelemetrySnapshot): List<SecurityBotFinding> = buildList {
+        if (s.permissionDrift) add(SecurityBotFinding(id, SecurityFindingCode.PERMISSION_DRIFT,
+            SecurityBotSeverity.HIGH, SecurityBotRecommendation.ESCALATE))
+        if (!s.policyFresh) add(SecurityBotFinding(id, SecurityFindingCode.POLICY_STALE,
+            SecurityBotSeverity.HIGH, SecurityBotRecommendation.ESCALATE))
+        if (!s.capabilityEvidenceFresh) add(SecurityBotFinding(id, SecurityFindingCode.CAPABILITY_EVIDENCE_STALE,
+            SecurityBotSeverity.MEDIUM, SecurityBotRecommendation.DENY))
+        if (!s.consentValid) add(SecurityBotFinding(id, SecurityFindingCode.CONSENT_MISSING,
+            SecurityBotSeverity.HIGH, SecurityBotRecommendation.DENY))
+    }
+}
+
+private class RuntimeAnomalyBot : DeterministicSecurityBot {
+    override val id = "runtime-anomaly"
+    override fun inspect(s: SecurityTelemetrySnapshot): List<SecurityBotFinding> = buildList {
+        if (s.failedAuthenticationAttempts >= 5) add(SecurityBotFinding(id, SecurityFindingCode.AUTH_FAILURE_BURST,
+            SecurityBotSeverity.HIGH, SecurityBotRecommendation.ESCALATE))
+        if (s.unexpectedNetworkEgress) add(SecurityBotFinding(id, SecurityFindingCode.UNEXPECTED_NETWORK_EGRESS,
+            SecurityBotSeverity.HIGH, SecurityBotRecommendation.ESCALATE))
+        if (s.resourceExhaustion) add(SecurityBotFinding(id, SecurityFindingCode.RESOURCE_EXHAUSTION,
+            SecurityBotSeverity.MEDIUM, SecurityBotRecommendation.REQUIRE_APPROVAL))
+    }
+}
+
+/** Fixed roster and stable ordering make identical snapshots produce identical assessments. */
+class SecurityBotEngine(
+    private val bots: List<DeterministicSecurityBot> = listOf(
+        IntegritySecurityBot(), ThreatIntelligenceBot(), PolicyDriftBot(), RuntimeAnomalyBot()
+    )
+) {
+    init {
+        require(bots.map { it.id }.distinct().size == bots.size)
+        require(bots.all { it.id.isNotBlank() })
+    }
+
+    fun assess(snapshot: SecurityTelemetrySnapshot): SecurityBotAssessment {
+        val findings = bots.flatMap { it.inspect(snapshot) }.sortedWith(
+            compareByDescending<SecurityBotFinding> { it.severity.ordinal }
+                .thenBy { it.botId }
+                .thenBy { it.code.name }
+        )
+        val recommendation = when {
+            findings.any { it.recommendation == SecurityBotRecommendation.ESCALATE } ->
+                SecurityBotRecommendation.ESCALATE
+            findings.any { it.recommendation == SecurityBotRecommendation.DENY } ->
+                SecurityBotRecommendation.DENY
+            findings.any { it.recommendation == SecurityBotRecommendation.REQUIRE_APPROVAL } ->
+                SecurityBotRecommendation.REQUIRE_APPROVAL
+            else -> SecurityBotRecommendation.ALLOW
+        }
+        return SecurityBotAssessment(findings, recommendation)
+    }
+}
+
+/** An IROKA governance result is never an execution grant. */
+enum class IrokaGovernanceDecision { ALLOW, DENY, REQUIRE_APPROVAL, ESCALATE }
+
+data class IrokaSecurityAssessmentRequest(
+    val requestId: String,
+    val nonce: String,
+    val deviceRef: String,
+    val policyVersion: String,
+    val findings: List<SecurityBotFinding>,
+    val schemaVersion: Int = 1
+) {
+    init {
+        require(requestId.isNotBlank() && nonce.isNotBlank() && deviceRef.isNotBlank())
+        require(policyVersion.isNotBlank() && schemaVersion == 1)
+        require(findings.size <= 256)
+    }
+}
+
+data class IrokaGovernanceReceipt(
+    val requestId: String,
+    val nonce: String,
+    val policyVersion: String,
+    val decision: IrokaGovernanceDecision,
+    val issuedAtEpochMillis: Long,
+    val expiresAtEpochMillis: Long,
+    val keyId: String,
+    val signature: ByteArray
+) {
+    init {
+        require(requestId.isNotBlank() && nonce.isNotBlank() && policyVersion.isNotBlank())
+        require(issuedAtEpochMillis >= 0 && expiresAtEpochMillis > issuedAtEpochMillis)
+        require(keyId.isNotBlank() && signature.isNotEmpty())
+    }
+}
+
+fun interface IrokaSecurityTransport {
+    fun requestGovernanceAssessment(request: IrokaSecurityAssessmentRequest): IrokaGovernanceReceipt?
+}
+
+fun interface IrokaReceiptVerifier {
+    fun verify(request: IrokaSecurityAssessmentRequest, receipt: IrokaGovernanceReceipt, nowEpochMillis: Long): Boolean
+}
+
+data class IrokaBridgeResult(
+    val decision: IrokaGovernanceDecision,
+    val receipt: IrokaGovernanceReceipt? = null,
+    val reasonCode: String? = null
+)
+
+/**
+ * Direct IROKA bridge boundary. Missing transport, invalid signatures, mismatched
+ * request/nonce/policy, expiry and transport failure all fail closed to ESCALATE.
+ * Local PolicyEvaluator and G09 remain mandatory after this response.
+ */
+class IrokaSecurityBridge(
+    private val transport: IrokaSecurityTransport,
+    private val verifier: IrokaReceiptVerifier
+) {
+    fun requestAssessment(request: IrokaSecurityAssessmentRequest, nowEpochMillis: Long): IrokaBridgeResult {
+        if (nowEpochMillis < 0) return IrokaBridgeResult(IrokaGovernanceDecision.ESCALATE, reasonCode = "INVALID_CLOCK")
+        val receipt = try {
+            transport.requestGovernanceAssessment(request)
+        } catch (_: RuntimeException) {
+            null
+        } ?: return IrokaBridgeResult(IrokaGovernanceDecision.ESCALATE, reasonCode = "IROKA_UNAVAILABLE")
+        if (receipt.requestId != request.requestId || receipt.nonce != request.nonce ||
+            receipt.policyVersion != request.policyVersion ||
+            nowEpochMillis < receipt.issuedAtEpochMillis || nowEpochMillis >= receipt.expiresAtEpochMillis ||
+            !verifier.verify(request, receipt, nowEpochMillis)
+        ) return IrokaBridgeResult(IrokaGovernanceDecision.ESCALATE, reasonCode = "IROKA_RECEIPT_INVALID")
+        return IrokaBridgeResult(receipt.decision, receipt)
+    }
+}
