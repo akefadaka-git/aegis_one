@@ -34,14 +34,14 @@ All inputs are typed and bounded. The initial engine is fixed-roster, local, mod
 
 ## 4. IROKA message protocol
 
-AEGIS submits a versioned `IrokaSecurityAssessmentRequest` containing request ID, single-use nonce, pseudonymous device reference, policy version and bounded typed findings. IROKA returns a signed receipt bound to the exact request ID, nonce, policy version, key ID and short validity interval.
+AEGIS submits a versioned `IrokaSecurityAssessmentRequest` containing request ID, single-use nonce, 64-character lowercase-hex pseudonymous device reference, policy version and at most 256 bounded typed findings. IROKA validates the same schema in its governed Rust kernel, consumes request ID and nonce in its durable SQLite replay ledger, and returns a short-lived Ed25519-signed receipt. The receipt binds schema version, request ID, nonce, device reference, policy version, decision, issued/expiry epoch seconds and key ID.
 
 The AEGIS bridge:
 1. Rejects invalid local time.
 2. Requests an assessment through an injected authenticated transport.
 3. Checks request, nonce and policy binding.
 4. Checks validity interval.
-5. Verifies the receipt using a separately provisioned pinned-key verifier.
+5. Verifies the receipt's RFC 8785/JCS canonical payload using the Android Ed25519 verifier and separately provisioned pinned-key provider.
 6. Returns ESCALATE on unavailable transport, mismatched receipt, expired receipt or failed signature verification.
 
 A valid IROKA receipt is a governance result, not an execution grant. AEGIS must still apply local policy, platform permission, consent and G09 controls. No arbitrary shell, reflection, dynamic code loading, unrestricted Intent or file path can be represented by this contract.
@@ -74,12 +74,12 @@ The active cell registry remains a derived operational index, never an authority
 ## 7. Blockers before live activation
 
 1. IROKA currently has a Rust governed-kernel library and architecture contracts, not a verified deployed mobile-facing assessment endpoint.
-2. A production IROKA service identity, endpoint, TLS trust configuration and signed receipt key lifecycle are not present in AEGIS repository evidence.
-3. Durable nonce/replay storage, policy/key revocation freshness and trusted-time integration require production adapters and conformance tests.
+2. A production IROKA HTTPS endpoint, service identity, TLS/mTLS configuration, authenticated transport adapter and provisioned/revocable signing-key distribution are not present in repository evidence.
+3. The IROKA kernel now has a durable single-use request-ID/nonce ledger; a production multi-node transactional adapter, policy/key revocation freshness and trusted-time integration remain required.
 4. G09 command grant integration and end-to-end AEGIS/IROKA contract tests remain required.
 5. IROKA cellular RuntimeCell registry authority remains an open IROKA A2 decision; AEGIS bots must not assume or create that registry.
 
-Until these are closed, the bridge is an implemented typed adapter boundary with fail-closed semantics, not a live connected service. Do not enable protected remote actions.
+Until these are closed, the AEGIS bridge, Ed25519 receipt verifier and IROKA kernel ingress are implemented, but no deployed HTTPS transport is proven; this is not yet a live connected service. Do not enable protected remote actions.
 
 ## 8. Acceptance
 
