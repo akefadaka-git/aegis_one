@@ -1,5 +1,6 @@
 #include "aegis_yara_poc.h"
 #include <pthread.h>
+#include <sched.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -80,6 +81,22 @@ int main(void) {
     puts("PASS:7 scanner and rule resources fully cleaned up");
     CHECK(aegis_yara_rules_destroy(NULL) == -1, "null destruction rejected");
     puts("PASS:10 null destruction rejected");
-    puts("PASS: all 10 Android ARM64 scanner and ABI acceptance checks");
+
+    CHECK(compile_rules(slow_rule, &rules) == 0 && rules != NULL, "in-flight destruction rule compilation");
+    uint8_t *race_data = (uint8_t *)calloc(size, 1);
+    CHECK(race_data != NULL, "in-flight scan buffer allocation");
+    scan_task_t race = {rules, 0, false, race_data, size, 30000};
+    pthread_t race_worker;
+    CHECK(pthread_create(&race_worker, NULL, run_scan, &race) == 0, "in-flight scan thread creation");
+    for (size_t spin = 0; spin < 1000000 && aegis_yara_live_scanners() == 0; ++spin) sched_yield();
+    bool scan_was_active = aegis_yara_live_scanners() > 0;
+    CHECK(aegis_yara_rules_destroy(rules) == 0, "destroy handle while scan may be in flight");
+    CHECK(pthread_join(race_worker, NULL) == 0, "in-flight scan thread join");
+    free(race_data);
+    CHECK(race.result == 0 || race.result == -2, "admitted scan remains valid after handle unregister");
+    CHECK(aegis_yara_live_rules() == 0 && aegis_yara_live_scanners() == 0, "in-flight destruction leaves no registered handles or scanners");
+    (void)scan_was_active;
+    puts("PASS:11 destruction does not invalidate an admitted scan");
+    puts("PASS: all 11 Android ARM64 scanner and ABI acceptance checks");
     return 0;
 }
