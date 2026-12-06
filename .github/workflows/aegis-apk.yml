@@ -33,6 +33,16 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Install pinned Rust toolchain for YARA-X Android
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.95.0
+          targets: aarch64-linux-android
+      - name: Install pinned Android NDK and CMake
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'ndk;27.2.12479018 cmake;3.22.1'
+
       - name: Set up Gradle cache
         uses: gradle/actions/setup-gradle@v4
 
@@ -41,10 +51,40 @@ jobs:
           chmod +x ./gradlew
           ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 
-      - name: Generate APK checksum
+      - name: Verify and attest ARM64 native APK contents
         run: |
+          set -euo pipefail
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          mkdir -p "$RUNNER_TEMP/aegis-apk-inspect"
+          unzip -q "$apk" -d "$RUNNER_TEMP/aegis-apk-inspect"
+          rust_lib="$RUNNER_TEMP/aegis-apk-inspect/lib/arm64-v8a/libaegis_yara_poc.so"
+          jni_lib="$RUNNER_TEMP/aegis-apk-inspect/lib/arm64-v8a/libaegis_yara_jni.so"
+          test -s "$rust_lib"
+          test -s "$jni_lib"
+          test "$(find "$RUNNER_TEMP/aegis-apk-inspect/lib" -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' | sort)" = "arm64-v8a"
+          readelf -h "$rust_lib" | grep -E 'Class:.*ELF64|Machine:.*AArch64'
+          readelf -h "$jni_lib" | grep -E 'Class:.*ELF64|Machine:.*AArch64'
+          readelf -d "$jni_lib" | grep -q 'libaegis_yara_poc.so'
           cd app/build/outputs/apk/debug
           sha256sum app-debug.apk > app-debug.apk.sha256
+          apk_sha="$(cut -d' ' -f1 app-debug.apk.sha256)"
+          rust_sha="$(sha256sum "$rust_lib" | cut -d' ' -f1)"
+          jni_sha="$(sha256sum "$jni_lib" | cut -d' ' -f1)"
+          cat > aegis-yara-apk-manifest.json <<EOF
+          {
+            "source_sha": "$GITHUB_SHA",
+            "abi": "arm64-v8a",
+            "apk": "app-debug.apk",
+            "apk_sha256": "$apk_sha",
+            "rust_library": "libaegis_yara_poc.so",
+            "rust_library_sha256": "$rust_sha",
+            "jni_library": "libaegis_yara_jni.so",
+            "jni_library_sha256": "$jni_sha",
+            "signed_rule_pack_verifier": "not_implemented_production_activation_disabled",
+            "verification": "apk_contents_and_elf_abi"
+          }
+          EOF
 
       - name: Upload directly downloadable APK
         uses: actions/upload-artifact@v4
@@ -53,5 +93,6 @@ jobs:
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/debug/app-debug.apk.sha256
+            app/build/outputs/apk/debug/aegis-yara-apk-manifest.json
           if-no-files-found: error
           retention-days: 30
