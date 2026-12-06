@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: aegis-yara-x-android-poc-${{ github.ref }}
@@ -30,18 +30,19 @@ jobs:
     timeout-minutes: 120
     steps:
       - name: Checkout exact source
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 1
 
       - name: Install pinned Rust toolchain
-        uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.95.0
-          targets: aarch64-linux-android
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal --target aarch64-linux-android
+          rustup default 1.95.0
+          rustc --version --verbose
+          cargo --version
 
       - name: Install Android SDK command-line tools and platform
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           packages: 'platform-tools platforms;android-35'
 
@@ -103,15 +104,12 @@ jobs:
       - name: Install pinned cargo-ndk
         run: cargo install cargo-ndk --version 4.1.2 --locked
 
-      - name: Reconcile and validate the dependency lockfile
-        working-directory: tools/yara-x-android-poc
+      - name: Validate the committed dependency lockfile
         run: |
-          if cargo metadata --locked --format-version 1 > /dev/null 2>&1; then
-            echo "Committed dependency lockfile is current."
-          else
-            cargo generate-lockfile
-            cargo metadata --locked --format-version 1 > /dev/null
-          fi
+          set -euo pipefail
+          cargo fetch --locked --manifest-path tools/yara-x-android-poc/Cargo.toml
+          cargo metadata --locked --format-version 1 --manifest-path tools/yara-x-android-poc/Cargo.toml > "$RUNNER_TEMP/cargo-metadata.json"
+          echo "Committed dependency lockfile is current; this build job has no repository write permission."
 
       - name: Configure host-native Android ARM64 cross toolchain
         run: |
@@ -385,7 +383,7 @@ jobs:
           PY
       - name: Preserve native PoC evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: aegis-yara-x-android-arm64-poc-${{ github.sha }}
           path: |
@@ -396,17 +394,3 @@ jobs:
             ${{ runner.temp }}/yara-x-arm64-acceptance.log
             ${{ runner.temp }}/aegis-yara-x-android-arm64-manifest.json
           if-no-files-found: warn
-
-      - name: Commit reconciled dependency lockfile
-        if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-        working-directory: tools/yara-x-android-poc
-        run: |
-          if ! git diff --quiet -- Cargo.lock; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add Cargo.lock
-            git commit -m "chore(a3.26.2): reconcile YARA-X dependency lockfile"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
-          else
-            echo "No lockfile reconciliation commit is required."
-          fi
