@@ -115,14 +115,18 @@ jobs:
           sudo apt-get install -y clang lld llvm
           test "$(dpkg --print-architecture)" = "arm64"
           file /usr/bin/clang /usr/bin/ld.lld /usr/bin/llvm-ar
-          NDK_SYSROOT="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+          NDK_HOST_TAG="linux-aarch64"
+          NDK_TOOLCHAIN_ROOT="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$NDK_HOST_TAG"
+          NDK_SYSROOT="$NDK_TOOLCHAIN_ROOT/sysroot"
+          test -x "$NDK_TOOLCHAIN_ROOT/bin/clang"
           test -d "$NDK_SYSROOT/usr/include"
           test -d "$NDK_SYSROOT/usr/lib/aarch64-linux-android/26"
           cat > "$RUNNER_TEMP/aarch64-linux-android26-clang" <<'EOF'
           #!/usr/bin/env bash
           set -euo pipefail
-          NDK_SYSROOT="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
-          NDK_CLANG_ROOT="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/lib/clang"
+          NDK_TOOLCHAIN_ROOT="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-aarch64"
+          NDK_SYSROOT="$NDK_TOOLCHAIN_ROOT/sysroot"
+          NDK_CLANG_ROOT="$NDK_TOOLCHAIN_ROOT/lib/clang"
           RESOURCE_DIR="$(find "$NDK_CLANG_ROOT" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           test -n "$RESOURCE_DIR"
           # Android uses compiler-rt, not the host GCC runtime. Pin the target
@@ -200,13 +204,26 @@ jobs:
         run: |
           set -euo pipefail
           SYSTEM_IMAGE="system-images;android-35;google_apis;arm64-v8a"
+          EMULATOR="$ANDROID_HOME/emulator/emulator"
+          QEMU_ENGINE="$ANDROID_HOME/emulator/qemu/linux-aarch64/qemu-system-aarch64"
+          test -x "$QEMU_ENGINE"
+          file "$QEMU_ENGINE"
+          readelf -h "$QEMU_ENGINE" | grep -E 'Class:.*ELF64|Machine:.*AArch64'
+          ldd "$QEMU_ENGINE" | tee "$RUNNER_TEMP/android-arm64-qemu-dependencies.log"
+          if grep -q 'not found' "$RUNNER_TEMP/android-arm64-qemu-dependencies.log"; then
+            echo "ARM64 QEMU engine has unresolved host dependencies." >&2
+            exit 1
+          fi
           avdmanager create avd --name aegis-arm64 --package "$SYSTEM_IMAGE" --device pixel_6 --force
           timeout 30s /usr/bin/adb start-server
-          # TCG cannot execute QEMU CPU type "host"; pin a portable ARMv8 CPU model.
-          "$ANDROID_HOME/emulator/emulator" -avd aegis-arm64 \
+          # Hosted ARM64 runners have no KVM. Use TCG and software GLES.
+          # Disable optional host Vulkan/Bluetooth/UWB and preserve Android's
+          # default virtio machine instead of overriding it with generic virt.
+          "$EMULATOR" -avd aegis-arm64 \
             -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none \
-            -accel off -gpu swiftshader_indirect -port 5554 \
-            -qemu -machine virt,gic-version=3 -cpu cortex-a57 \
+            -no-metrics -verbose -accel off -gpu swiftshader_indirect \
+            -feature -Vulkan -feature -BluetoothEmulation -feature -Uwb \
+            -port 5554 -qemu -cpu cortex-a57 \
             > "$RUNNER_TEMP/android-arm64-emulator.log" 2>&1 &
           emulator_pid=$!
           emulator_version="$("$ANDROID_HOME/emulator/emulator" -version | head -n 1)"
