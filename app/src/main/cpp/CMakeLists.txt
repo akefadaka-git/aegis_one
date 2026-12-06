@@ -61,7 +61,10 @@ add_custom_command(
 add_custom_target(aegis_yara_rust_build DEPENDS "${RUST_LIBRARY}")
 
 add_library(aegis_yara_poc SHARED IMPORTED GLOBAL)
-set_target_properties(aegis_yara_poc PROPERTIES IMPORTED_LOCATION "${RUST_LIBRARY}")
+set_target_properties(aegis_yara_poc PROPERTIES
+    IMPORTED_LOCATION "${RUST_LIBRARY}"
+    IMPORTED_NO_SONAME TRUE
+)
 add_dependencies(aegis_yara_poc aegis_yara_rust_build)
 
 add_library(aegis_yara_jni SHARED yara_jni.cpp)
