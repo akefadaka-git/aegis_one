@@ -202,10 +202,10 @@ jobs:
           SYSTEM_IMAGE="system-images;android-35;google_apis;arm64-v8a"
           avdmanager create avd --name aegis-arm64 --package "$SYSTEM_IMAGE" --device pixel_6 --force
           timeout 30s /usr/bin/adb start-server
+          # TCG cannot execute QEMU CPU type "host"; pin a portable ARMv8 CPU model.
           "$ANDROID_HOME/emulator/emulator" -avd aegis-arm64 \
             -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none \
             -accel off -gpu swiftshader_indirect -port 5554 \
-            # TCG cannot execute QEMU CPU type "host"; pin a portable ARMv8 CPU model.
             -qemu -machine virt,gic-version=3 -cpu cortex-a57 \
             > "$RUNNER_TEMP/android-arm64-emulator.log" 2>&1 &
           emulator_pid=$!
