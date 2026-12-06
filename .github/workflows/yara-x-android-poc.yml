@@ -205,7 +205,8 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -avd aegis-arm64 \
             -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none \
             -accel off -gpu swiftshader_indirect -port 5554 \
-            -qemu -machine virt,gic-version=3 \
+            # TCG cannot execute QEMU CPU type "host"; pin a portable ARMv8 CPU model.
+            -qemu -machine virt,gic-version=3 -cpu cortex-a57 \
             > "$RUNNER_TEMP/android-arm64-emulator.log" 2>&1 &
           emulator_pid=$!
           emulator_version="$("$ANDROID_HOME/emulator/emulator" -version | head -n 1)"
