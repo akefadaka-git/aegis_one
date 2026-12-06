@@ -6,6 +6,7 @@ import org.akefadaka.aegis.policy.IrokaSecurityAssessmentRequest
 import java.security.KeyPairGenerator
 import java.security.Signature
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -63,6 +64,8 @@ class IrokaEd25519ReceiptVerifierTest {
         )
         val verifier = IrokaEd25519ReceiptVerifier(IrokaTrustedKeyProvider { null })
         assertFalse(verifier.verify(request, receipt, 100))
-        assertFalse(verifier.verify(request, receipt.copy(signature = byteArrayOf(1)), 100))
+        assertThrows(IllegalArgumentException::class.java) {
+            receipt.copy(signature = byteArrayOf(1))
+        }
     }
 }
