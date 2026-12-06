@@ -78,7 +78,7 @@ jobs:
           jni_lib="$RUNNER_TEMP/aegis-apk-inspect/lib/arm64-v8a/libaegis_yara_jni.so"
           test -s "$rust_lib"
           test -s "$jni_lib"
-          test "$(find "$RUNNER_TEMP/aegis-apk-inspect/lib" -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' | sort)" = "arm64-v8a"
+          test "$(find "$RUNNER_TEMP/aegis-apk-inspect/lib" -mindepth 1 -maxdepth 1 -type d -printf '%f' | sort)" = "arm64-v8a"
           readelf -h "$rust_lib" | grep -E 'Class:.*ELF64|Machine:.*AArch64'
           readelf -h "$jni_lib" | grep -E 'Class:.*ELF64|Machine:.*AArch64'
           readelf -d "$jni_lib" | grep -q 'libaegis_yara_poc.so'
