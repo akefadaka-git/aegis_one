@@ -76,7 +76,7 @@ jobs:
           grep -q 'path="emulator"' "$ANDROID_HOME/emulator/package.xml"
           echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
           # Expose the standalone ARM64 emulator's private shared libraries.
-          EMULATOR_LIB_PATH="$(find "$ANDROID_HOME/emulator" -type f \\( -name '*.so' -o -name '*.so.*' \\) -printf '%h\\n' | sort -u | paste -sd: -)"
+          EMULATOR_LIB_PATH="$(find "$ANDROID_HOME/emulator" -type f \( -name '*.so' -o -name '*.so.*' \) -printf '%h\n' | sort -u | paste -sd: -)"
           test -n "$EMULATOR_LIB_PATH"
           echo "ANDROID_EMULATOR_LIB_PATH=$EMULATOR_LIB_PATH" >> "$GITHUB_ENV"
 
