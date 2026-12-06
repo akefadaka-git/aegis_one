@@ -13,10 +13,20 @@ set(RUST_TARGET_DIR "${REPOSITORY_ROOT}/app/build/generated/yaraX/cargo-target")
 set(JNI_LIB_DIR "${REPOSITORY_ROOT}/app/build/generated/yaraX/jniLibs/arm64-v8a")
 set(RUST_LIBRARY "${JNI_LIB_DIR}/libaegis_yara_poc.so")
 set(RUST_TARGET_LIBRARY "${RUST_TARGET_DIR}/aarch64-linux-android/release/libaegis_yara_poc.so")
-set(NDK_CLANG "${CMAKE_ANDROID_NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang")
+set(NDK_TOOLCHAIN_ROOT "${CMAKE_ANDROID_NDK}/toolchains/llvm/prebuilt/linux-x86_64")
+set(NDK_CLANG "${NDK_TOOLCHAIN_ROOT}/bin/aarch64-linux-android26-clang")
+set(NDK_CLANGXX "${NDK_TOOLCHAIN_ROOT}/bin/aarch64-linux-android26-clang++")
+set(NDK_LLVM_AR "${NDK_TOOLCHAIN_ROOT}/bin/llvm-ar")
+set(NDK_LLVM_RANLIB "${NDK_TOOLCHAIN_ROOT}/bin/llvm-ranlib")
+set(NDK_SYSROOT "${NDK_TOOLCHAIN_ROOT}/sysroot")
 
-if(NOT EXISTS "${NDK_CLANG}")
-    message(FATAL_ERROR "Pinned Android NDK ARM64 linker not found: ${NDK_CLANG}")
+foreach(NDK_TOOL IN ITEMS NDK_CLANG NDK_CLANGXX NDK_LLVM_AR NDK_LLVM_RANLIB)
+    if(NOT EXISTS "${${NDK_TOOL}}")
+        message(FATAL_ERROR "Pinned Android NDK tool not found: ${${NDK_TOOL}}")
+    endif()
+endforeach()
+if(NOT EXISTS "${NDK_SYSROOT}/usr/include")
+    message(FATAL_ERROR "Pinned Android NDK sysroot is missing: ${NDK_SYSROOT}")
 endif()
 
 file(MAKE_DIRECTORY "${JNI_LIB_DIR}")
@@ -25,6 +35,12 @@ add_custom_command(
     OUTPUT "${RUST_LIBRARY}"
     COMMAND "${CMAKE_COMMAND}" -E env
         "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=${NDK_CLANG}"
+        "CC_aarch64-linux-android=${NDK_CLANG}"
+        "CFLAGS_aarch64-linux-android=--target=aarch64-linux-android26 --sysroot=${NDK_SYSROOT}"
+        "CXX_aarch64-linux-android=${NDK_CLANGXX}"
+        "CXXFLAGS_aarch64-linux-android=--target=aarch64-linux-android26 --sysroot=${NDK_SYSROOT}"
+        "AR_aarch64-linux-android=${NDK_LLVM_AR}"
+        "RANLIB_aarch64-linux-android=${NDK_LLVM_RANLIB}"
         "${CARGO_EXECUTABLE}" build
         --manifest-path "${RUST_CRATE}/Cargo.toml"
         --target aarch64-linux-android
