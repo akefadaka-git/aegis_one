@@ -139,6 +139,12 @@ class SecurityBotEngine(
 /** An IROKA governance result is never an execution grant. */
 enum class IrokaGovernanceDecision { ALLOW, DENY, REQUIRE_APPROVAL, ESCALATE }
 
+private fun isIrokaAsciiToken(value: String, maxLength: Int): Boolean =
+    value.isNotEmpty() && value.length <= maxLength && value.all {
+        it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' ||
+            it == '-' || it == '_' || it == '.' || it == ':'
+    }
+
 data class IrokaSecurityAssessmentRequest(
     val requestId: String,
     val nonce: String,
@@ -148,10 +154,10 @@ data class IrokaSecurityAssessmentRequest(
     val schemaVersion: Int = 1
 ) {
     init {
-        require(requestId.isNotBlank() && requestId.length <= 128)
-        require(nonce.length in 16..256 && nonce.all { it.isLetterOrDigit() || it == '-' || it == '_' || it == '.' || it == ':' })
+        require(isIrokaAsciiToken(requestId, 128))
+        require(nonce.length in 16..256 && isIrokaAsciiToken(nonce, 256))
         require(deviceRef.matches(Regex("[a-f0-9]{64}")))
-        require(policyVersion.isNotBlank() && policyVersion.length <= 128 && schemaVersion == 1)
+        require(isIrokaAsciiToken(policyVersion, 128) && schemaVersion == 1)
         require(findings.size <= 256)
     }
 }
@@ -170,11 +176,11 @@ data class IrokaGovernanceReceipt(
 ) {
     init {
         require(schemaVersion == 1)
-        require(requestId.isNotBlank() && nonce.length in 16..256 && deviceRef.matches(Regex("[a-f0-9]{64}")))
-        require(policyVersion.isNotBlank())
+        require(isIrokaAsciiToken(requestId, 128) && nonce.length in 16..256)
+        require(isIrokaAsciiToken(policyVersion, 128))
         require(issuedAtEpochSeconds >= 0 && expiresAtEpochSeconds > issuedAtEpochSeconds)
         require(expiresAtEpochSeconds - issuedAtEpochSeconds <= 60)
-        require(keyId.isNotBlank() && signature.isNotEmpty())
+        require(isIrokaAsciiToken(keyId, 128) && signature.size == 64)
     }
 }
 
