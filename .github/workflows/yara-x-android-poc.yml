@@ -238,7 +238,7 @@ jobs:
             -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none \
             -no-metrics -verbose -accel off -gpu swiftshader_indirect \
             -feature -Vulkan -feature -BluetoothEmulation -feature -Uwb \
-            -port 5554 -qemu -cpu cortex-a57 \
+            -port 5554 -qemu -machine gic-version=3 -cpu cortex-a57 \
             > "$RUNNER_TEMP/android-arm64-emulator.log" 2>&1 &
           emulator_pid=$!
           emulator_version="$("$ANDROID_HOME/emulator/emulator" -version | head -n 1)"
@@ -280,6 +280,11 @@ jobs:
           trap cleanup EXIT
           ready=false
           for attempt in $(seq 1 120); do
+            if grep -q "gic-version=host requires KVM" "$RUNNER_TEMP/android-arm64-emulator.log"; then
+              echo "QEMU still selected host-only GIC; expected TCG-compatible GICv3 override." >&2
+              tail -n 100 "$RUNNER_TEMP/android-arm64-emulator.log" >&2
+              exit 1
+            fi
             if ! kill -0 "$emulator_pid" 2>/dev/null; then
               echo "ARM64 emulator exited before becoming ready:" >&2
               tail -n 160 "$RUNNER_TEMP/android-arm64-emulator.log" >&2
