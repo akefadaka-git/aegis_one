@@ -193,6 +193,10 @@ jobs:
           llvm-readelf -h target/android-libs/arm64-v8a/yara-poc-test
 
       - name: Run native library and scanner tests on Android arm64 emulator
+        env:
+          # The hosted ARM64 runner has no KVM. Android Emulator requires this
+          # explicit opt-in before software (TCG) emulation will start.
+          ANDROID_I_WANT_MY_TCG: "yes"
         run: |
           set -euo pipefail
           SYSTEM_IMAGE="system-images;android-35;google_apis;arm64-v8a"
@@ -201,6 +205,7 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -avd aegis-arm64 \
             -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none \
             -accel off -gpu swiftshader_indirect -port 5554 \
+            -qemu -machine virt,gic-version=3 \
             > "$RUNNER_TEMP/android-arm64-emulator.log" 2>&1 &
           emulator_pid=$!
           emulator_version="$("$ANDROID_HOME/emulator/emulator" -version | head -n 1)"
@@ -208,8 +213,36 @@ jobs:
           echo "ANDROID_EMULATOR_VERSION=$emulator_version" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_VERSION=$ndk_version" >> "$GITHUB_ENV"
           cleanup() {
-            /usr/bin/adb -s emulator-5554 emu kill >/dev/null 2>&1 || kill "$emulator_pid" >/dev/null 2>&1 || true
-            wait "$emulator_pid" >/dev/null 2>&1 || true
+            set +e
+            # Ask the guest console to stop first, but never let adb block cleanup.
+            timeout 5s /usr/bin/adb -s emulator-5554 emu kill >/dev/null 2>&1
+            kill -TERM "$emulator_pid" >/dev/null 2>&1
+            # Reap a normal exit/zombie without an unbounded wait.
+            for attempt in $(seq 1 10); do
+              state="$(ps -o stat= -p "$emulator_pid" 2>/dev/null | awk '{print $1}')"
+              if [ -z "$state" ] || [[ "$state" == Z* ]]; then
+                break
+              fi
+              sleep 1
+            done
+            state="$(ps -o stat= -p "$emulator_pid" 2>/dev/null | awk '{print $1}')"
+            if [ -n "$state" ] && [[ "$state" != Z* ]]; then
+              echo "Emulator did not stop after TERM; sending KILL (state=$state)." >&2
+              kill -KILL "$emulator_pid" >/dev/null 2>&1
+              for attempt in $(seq 1 5); do
+                state="$(ps -o stat= -p "$emulator_pid" 2>/dev/null | awk '{print $1}')"
+                if [ -z "$state" ] || [[ "$state" == Z* ]]; then
+                  break
+                fi
+                sleep 1
+              done
+            fi
+            state="$(ps -o stat= -p "$emulator_pid" 2>/dev/null | awk '{print $1}')"
+            if [ -z "$state" ] || [[ "$state" == Z* ]]; then
+              wait "$emulator_pid" >/dev/null 2>&1
+            else
+              echo "Emulator process remains uninterruptible (state=$state); skipping wait to keep cleanup bounded." >&2
+            fi
           }
           trap cleanup EXIT
           ready=false
