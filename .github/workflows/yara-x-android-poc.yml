@@ -111,6 +111,14 @@ jobs:
           cargo metadata --locked --format-version 1 --manifest-path tools/yara-x-android-poc/Cargo.toml > "$RUNNER_TEMP/cargo-metadata.json"
           echo "Committed dependency lockfile is current; this build job has no repository write permission."
 
+      - name: Generate Rust dependency SBOM and license notices
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/generate_rust_sbom.py \
+            --metadata "$RUNNER_TEMP/cargo-metadata.json" \
+            --lockfile tools/yara-x-android-poc/Cargo.lock \
+            --output-dir tools/yara-x-android-poc/target/sbom
+
       - name: Configure host-native Android ARM64 cross toolchain
         run: |
           set -euo pipefail
@@ -370,16 +378,19 @@ jobs:
               "PASS:5 four concurrent scans complete without cross-contamination",
               "PASS:6 bounded scan timeout surfaced correctly",
               "PASS:7 scanner and rule resources fully cleaned up",
-              "PASS: all 7 Android ARM64 scanner acceptance checks",
+              "PASS:8 invalid compile inputs rejected",
+              "PASS:9 handle lifecycle and stale-handle rejection",
+              "PASS:10 null destruction rejected",
+              "PASS: all 10 Android ARM64 scanner and ABI acceptance checks",
           ]
           missing = [item for item in checks if item not in log]
           if missing:
               raise SystemExit("FAIL: missing native acceptance evidence: " + "; ".join(missing))
-          manifest["acceptance_tests"] = checks[:7]
+          manifest["acceptance_tests"] = checks[:10]
           manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
           print("PASS: exact source SHA and workflow run ID bound to manifest")
           print("PASS: ARM64 guest boot and ABI verified")
-          print("PASS: all 7 scanner acceptance checks individually evidenced")
+          print("PASS: all 10 scanner and ABI acceptance checks individually evidenced")
           PY
       - name: Preserve native PoC evidence
         if: always()
@@ -390,6 +401,7 @@ jobs:
             tools/yara-x-android-poc/target/android-libs/arm64-v8a/libaegis_yara_poc.so
             tools/yara-x-android-poc/target/android-libs/arm64-v8a/yara-poc-test
             tools/yara-x-android-poc/Cargo.lock
+            tools/yara-x-android-poc/target/sbom/**
             ${{ runner.temp }}/android-arm64-emulator.log
             ${{ runner.temp }}/yara-x-arm64-acceptance.log
             ${{ runner.temp }}/aegis-yara-x-android-arm64-manifest.json
