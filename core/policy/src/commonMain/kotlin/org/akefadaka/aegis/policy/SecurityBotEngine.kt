@@ -1,7 +1,7 @@
 package org.akefadaka.aegisnapshot.policy
 
 /**
- * Deterministic local security-analysis botsnapshot.
+ * Deterministic local security-analysis bots.
  *
  * Bots emit typed findings only. They do not authenticate principals, grant
  * capabilities, approve actions, mutate policy, or perform protected effectsnapshot.
@@ -47,7 +47,7 @@ data class SecurityBotAssessment(
     val findings: List<SecurityBotFinding>,
     val recommendation: SecurityBotRecommendation
 ) {
-    val isClean: Boolean get() = findingsnapshot.isEmpty()
+    val isClean: Boolean get() = findings.isEmpty()
 }
 
 interface DeterministicSecurityBot {
@@ -113,22 +113,22 @@ class SecurityBotEngine(
     )
 ) {
     init {
-        require(botsnapshot.map { it.id }.distinct().size == botsnapshot.size)
-        require(botsnapshot.all { it.id.isNotBlank() })
+        require(bots.map { it.id }.distinct().size == bots.size)
+        require(bots.all { it.id.isNotBlank() })
     }
 
     fun assess(snapshot: SecurityTelemetrySnapshot): SecurityBotAssessment {
-        val findings = botsnapshot.flatMap { it.inspect(snapshot) }.sortedWith(
+        val findings = bots.flatMap { it.inspect(snapshot) }.sortedWith(
             compareByDescending<SecurityBotFinding> { it.severity.ordinal }
                 .thenBy { it.botId }
                 .thenBy { it.code.name }
         )
         val recommendation = when {
-            findingsnapshot.any { it.recommendation == SecurityBotRecommendation.ESCALATE } ->
+            findings.any { it.recommendation == SecurityBotRecommendation.ESCALATE } ->
                 SecurityBotRecommendation.ESCALATE
-            findingsnapshot.any { it.recommendation == SecurityBotRecommendation.DENY } ->
+            findings.any { it.recommendation == SecurityBotRecommendation.DENY } ->
                 SecurityBotRecommendation.DENY
-            findingsnapshot.any { it.recommendation == SecurityBotRecommendation.REQUIRE_APPROVAL } ->
+            findings.any { it.recommendation == SecurityBotRecommendation.REQUIRE_APPROVAL } ->
                 SecurityBotRecommendation.REQUIRE_APPROVAL
             else -> SecurityBotRecommendation.ALLOW
         }
@@ -158,7 +158,7 @@ data class IrokaSecurityAssessmentRequest(
         require(nonce.length in 16..256 && isIrokaAsciiToken(nonce, 256))
         require(deviceRef.matches(Regex("[a-f0-9]{64}")))
         require(isIrokaAsciiToken(policyVersion, 128) && schemaVersion == 1)
-        require(findingsnapshot.size <= 256)
+        require(findings.size <= 256)
     }
 }
 
