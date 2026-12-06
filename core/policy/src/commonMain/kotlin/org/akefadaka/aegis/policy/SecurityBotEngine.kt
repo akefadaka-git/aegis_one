@@ -199,11 +199,18 @@ class IrokaSecurityBridge(
         } catch (_: RuntimeException) {
             null
         } ?: return IrokaBridgeResult(IrokaGovernanceDecision.ESCALATE, reasonCode = "IROKA_UNAVAILABLE")
-        if (receipt.requestId != request.requestId || receipt.nonce != request.nonce ||
-            receipt.policyVersion != request.policyVersion ||
-            nowEpochMillis < receipt.issuedAtEpochMillis || nowEpochMillis >= receipt.expiresAtEpochMillis ||
-            !verifier.verify(request, receipt, nowEpochMillis)
-        ) return IrokaBridgeResult(IrokaGovernanceDecision.ESCALATE, reasonCode = "IROKA_RECEIPT_INVALID")
+        val bindingAndTimeValid = receipt.requestId == request.requestId &&
+            receipt.nonce == request.nonce &&
+            receipt.policyVersion == request.policyVersion &&
+            nowEpochMillis >= receipt.issuedAtEpochMillis &&
+            nowEpochMillis < receipt.expiresAtEpochMillis
+        val signatureValid = if (bindingAndTimeValid) {
+            try { verifier.verify(request, receipt, nowEpochMillis) }
+            catch (_: RuntimeException) { false }
+        } else false
+        if (!signatureValid) {
+            return IrokaBridgeResult(IrokaGovernanceDecision.ESCALATE, reasonCode = "IROKA_RECEIPT_INVALID")
+        }
         return IrokaBridgeResult(receipt.decision, receipt)
     }
 }
