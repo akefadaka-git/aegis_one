@@ -81,6 +81,24 @@ jobs:
           test "$(find "$RUNNER_TEMP/aegis-apk-inspect/lib" -mindepth 1 -maxdepth 1 -type d -printf '%f\\n' | sort)" = "arm64-v8a"
           readelf -h "$rust_lib" | grep -E 'Class:.*ELF64|Machine:.*AArch64'
           readelf -h "$jni_lib" | grep -E 'Class:.*ELF64|Machine:.*AArch64'
+          readelf -d "$jni_lib" | grep -q 'libaegis_yara_poc.so'
+          apk_sha="$(sha256sum "$apk" | cut -d' ' -f1)"
+          rust_sha="$(sha256sum "$rust_lib" | cut -d' ' -f1)"
+          jni_sha="$(sha256sum "$jni_lib" | cut -d' ' -f1)"
+          cat > app/build/outputs/apk/debug/aegis-yara-apk-manifest.json <<EOF
+          {
+            "source_sha": "$GITHUB_SHA",
+            "abi": "arm64-v8a",
+            "apk": "app-debug.apk",
+            "apk_sha256": "$apk_sha",
+            "rust_library": "libaegis_yara_poc.so",
+            "rust_library_sha256": "$rust_sha",
+            "jni_library": "libaegis_yara_jni.so",
+            "jni_library_sha256": "$jni_sha",
+            "signed_rule_pack_verifier": "not_implemented_production_activation_disabled",
+            "instrumentation_suite": "YaraXMalwareEngineInstrumentedTest"
+          }
+          EOF
           sha256sum "$apk" "$rust_lib" "$jni_lib" | tee "$RUNNER_TEMP/aegis-apk-sha256.txt"
       - name: Run Android instrumentation tests on an API 35 ARM64 emulator
         uses: reactivecircus/android-emulator-runner@v2
@@ -119,6 +137,8 @@ jobs:
             platform/android-capabilities/build/reports/cyclonedx-direct/bom.json
             platform/android-capabilities/build/reports/cyclonedx-direct/bom.xml
             app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/aegis-yara-apk-manifest.json
+            ${{ runner.temp }}/aegis-apk-sha256.txt
             **/build/outputs/androidTest-results/connected/**/*.xml
             **/build/reports/androidTests/connected/**
             **/build/test-results/**/*.xml
