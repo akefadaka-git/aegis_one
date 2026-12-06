@@ -193,22 +193,60 @@ jobs:
           llvm-readelf -h target/android-libs/arm64-v8a/yara-poc-test
 
       - name: Run native library and scanner tests on Android arm64 emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: arm64-v8a
-          profile: pixel_6
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none
-          disable-animations: true
-          script: |
-            adb wait-for-device
-            adb shell 'until [ "$(getprop sys.boot_completed)" = "1" ]; do sleep 2; done'
-            adb shell getprop ro.product.cpu.abi
-            adb push tools/yara-x-android-poc/target/android-libs/arm64-v8a/libaegis_yara_poc.so /data/local/tmp/
-            adb push tools/yara-x-android-poc/target/android-libs/arm64-v8a/yara-poc-test /data/local/tmp/
-            adb shell chmod 755 /data/local/tmp/yara-poc-test
-            adb shell 'cd /data/local/tmp && LD_LIBRARY_PATH=/data/local/tmp ./yara-poc-test'
+        run: |
+          set -euo pipefail
+          SYSTEM_IMAGE="system-images;android-35;google_apis;arm64-v8a"
+          avdmanager create avd --name aegis-arm64 --package "$SYSTEM_IMAGE" --device pixel_6 --force
+          /usr/bin/adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd aegis-arm64 \
+            -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none \
+            -accel off -gpu swiftshader_indirect -port 5554 \
+            > "$RUNNER_TEMP/android-arm64-emulator.log" 2>&1 &
+          emulator_pid=$!
+          cleanup() {
+            /usr/bin/adb -s emulator-5554 emu kill >/dev/null 2>&1 || kill "$emulator_pid" >/dev/null 2>&1 || true
+            wait "$emulator_pid" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          ready=false
+          for attempt in $(seq 1 120); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              echo "ARM64 emulator exited before becoming ready:" >&2
+              tail -n 160 "$RUNNER_TEMP/android-arm64-emulator.log" >&2
+              exit 1
+            fi
+            if /usr/bin/adb -s emulator-5554 get-state >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 5
+          done
+          if [ "$ready" != true ]; then
+            echo "ARM64 emulator did not register with native adb:" >&2
+            tail -n 160 "$RUNNER_TEMP/android-arm64-emulator.log" >&2
+            exit 1
+          fi
+          /usr/bin/adb -s emulator-5554 wait-for-device
+          booted=false
+          for attempt in $(seq 1 120); do
+            if [ "$(/usr/bin/adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\\r')" = "1" ]; then
+              booted=true
+              break
+            fi
+            sleep 5
+          done
+          if [ "$booted" != true ]; then
+            echo "Android guest did not complete boot:" >&2
+            tail -n 160 "$RUNNER_TEMP/android-arm64-emulator.log" >&2
+            exit 1
+          fi
+          guest_abi="$(/usr/bin/adb -s emulator-5554 shell getprop ro.product.cpu.abi | tr -d '\\r')"
+          echo "Android guest ABI: $guest_abi"
+          test "$guest_abi" = "arm64-v8a"
+          /usr/bin/adb -s emulator-5554 push tools/yara-x-android-poc/target/android-libs/arm64-v8a/libaegis_yara_poc.so /data/local/tmp/
+          /usr/bin/adb -s emulator-5554 push tools/yara-x-android-poc/target/android-libs/arm64-v8a/yara-poc-test /data/local/tmp/
+          /usr/bin/adb -s emulator-5554 shell chmod 755 /data/local/tmp/yara-poc-test
+          /usr/bin/adb -s emulator-5554 shell 'cd /data/local/tmp && LD_LIBRARY_PATH=/data/local/tmp ./yara-poc-test'
 
       - name: Preserve native PoC evidence
         if: always()
@@ -219,6 +257,7 @@ jobs:
             tools/yara-x-android-poc/target/android-libs/arm64-v8a/libaegis_yara_poc.so
             tools/yara-x-android-poc/target/android-libs/arm64-v8a/yara-poc-test
             tools/yara-x-android-poc/Cargo.lock
+            ${{ runner.temp }}/android-arm64-emulator.log
           if-no-files-found: warn
 
       - name: Commit reconciled dependency lockfile
