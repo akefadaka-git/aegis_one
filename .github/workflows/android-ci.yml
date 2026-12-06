@@ -31,7 +31,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: aegis-android-${{ github.ref }}
+  group: aegis-android-foundation-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   verify:
