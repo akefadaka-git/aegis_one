@@ -24,6 +24,7 @@ class LocalFileScanEngineTest {
         val result = LocalFileScanEngine.scan("test.txt", ByteArrayInputStream(marker))
         assertTrue(result.eicarTestMarkerFound)
         assertTrue(result.findings.any { it.contains("EICAR") })
+        assertEquals(org.akefadaka.aegis.policy.SecurityBotRecommendation.ALLOW, result.securityBotAssessment.recommendation)
     }
 
     @Test
@@ -55,6 +56,7 @@ class LocalFileScanEngineTest {
         }
         val result = LocalFileScanEngine.scan("sample.bin", chunked, listOf(rule))
         assertTrue(result.signatureMatches.any { it.ruleId == "SYNTHETIC_TEST" })
+        assertEquals(org.akefadaka.aegis.policy.SecurityBotRecommendation.DENY, result.securityBotAssessment.recommendation)
     }
 
     @Test
