@@ -108,7 +108,11 @@ jobs:
           test -x "$ANDROID_HOME/emulator/emulator"
           command -v avdmanager
           echo "Creating ARM64 API 35 AVD for software emulation"
-          echo "no" | avdmanager create avd --force -n aegis_api35_arm64 -k "system-images;android-35;google_apis;arm64-v8a" -d pixel_2
+          echo "no" | avdmanager create avd --force -n aegis_api35_arm64 -k "system-images;android-35;google_apis;arm64-v8a" -d pixel_2 --path "$ANDROID_AVD_HOME/aegis_api35_arm64.avd"
+          echo "Created AVD files:"
+          find "$ANDROID_AVD_HOME" -maxdepth 2 -type f -name "aegis_api35_arm64*" -print
+          test -s "$ANDROID_AVD_HOME/aegis_api35_arm64.ini"
+          avdmanager list avd
           adb start-server
           emulator -avd aegis_api35_arm64 -port 5554 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -accel off -wipe-data > artifacts/android-instrumentation/emulator.log 2>&1 &
           emulator_pid=$!
