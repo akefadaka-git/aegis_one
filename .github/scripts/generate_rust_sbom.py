@@ -14,7 +14,7 @@ def spdx_id(value):
 
 def license_files(directory, declared_file):
     candidates = [directory / declared_file] if declared_file else []
-    for pattern in ("LICENSE", "LICENSE-*", "LICENCE", "LICENCE-*", "COPYING", "COPYING-*", "NOTICE", "NOTICE-*", "COPYRIGHT"):
+    for pattern in ("LICENSE", "LICENSE-*", "LICENSE.*", "LICENCE", "LICENCE-*", "LICENCE.*", "COPYING", "COPYING-*", "COPYING.*", "NOTICE", "NOTICE-*", "NOTICE.*", "COPYRIGHT", "COPYRIGHT.*"):
         candidates.extend(sorted(directory.glob(pattern)))
     found, seen = [], set()
     for path in candidates:
@@ -32,8 +32,8 @@ def main():
     metadata = json.loads(args.metadata.read_text(encoding="utf-8"))
     lock = tomllib.loads(args.lockfile.read_text(encoding="utf-8"))
     checksums = {(p["name"], p["version"]): p.get("checksum") for p in lock.get("package", [])}
-    packages = [p for p in metadata.get("packages", []) if p.get("source", "").startswith(("registry+", "git+"))]
-    packages.sort(key=lambda p: (p["name"].lower(), p["version"], p.get("source", "")))
+    packages = [p for p in metadata.get("packages", []) if (p.get("source") or "").startswith(("registry+", "git+"))]
+    packages.sort(key=lambda p: (p["name"].lower(), p["version"], p.get("source") or ""))
     if not packages:
         raise SystemExit("No external Cargo packages found; refusing to emit an empty SBOM.")
     args.output_dir.mkdir(parents=True, exist_ok=True)
@@ -80,7 +80,7 @@ def main():
             component["checksums"] = [{"algorithm": "SHA256", "checksumValue": checksum}]
         spdx_packages.append(component)
         rows.append((package["name"], package["version"], declared or "NOASSERTION",
-                     package.get("source", ""), checksum or "", ";".join(name for name, _ in copied)))
+                     (package.get("source") or ""), checksum or "", ";".join(name for name, _ in copied)))
         notices.append((package["name"], package["version"], declared or "NOASSERTION", copied))
     if gaps:
         raise SystemExit("License evidence gaps; refusing completeness claim:\n" + "\n".join(sorted(set(gaps))))
@@ -93,6 +93,9 @@ def main():
             if target_id:
                 relationships.append({"spdxElementId": source_id, "relationshipType": "DEPENDS_ON",
                                       "relatedSpdxElement": target_id})
+    for package_id in ids.values():
+        relationships.append({"spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES",
+                              "relatedSpdxElement": package_id})
     namespace = "https://aegis-one.invalid/spdx/yara-x-cargo/" + hashlib.sha256(args.metadata.read_bytes()).hexdigest()
     document = {
         "spdxVersion": "SPDX-2.3", "dataLicense": "CC0-1.0",
