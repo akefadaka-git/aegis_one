@@ -12,7 +12,7 @@
 
 P0 proves the isolated YARA-X 1.25.0 Rust `cdylib` can be built for Android `arm64-v8a`, loaded in an Android API 35 ARM64 guest, and pass seven native scanner acceptance checks. The crate is intentionally outside the app Gradle graph. It exports a C ABI that uses opaque raw pointers and caller-owned byte buffers. It is not a JNI library and is not packaged in the APK.
 
-The app's existing user-selected file-inspection path is bounded to 25 MiB. Android SAF provides stream access; the native scan entry point accepts a contiguous byte slice. The existing signed malware-pack verifier is the trust boundary and must remain authoritative for rule admission.
+The app's existing user-selected file-inspection path is bounded to 25 MiB. Android SAF provides stream access; the native scan entry point accepts a contiguous byte slice. The current app source inspected for this ADR contains a bounded local signature scanner, but no signed malware-pack verifier or verified-pack admission API was found. The P1 adapter therefore defines a verifier-issued rule-set type but must remain unavailable to production callers until a real verifier/activation implementation exists. The existing local signature scanner is not a substitute for signed-pack verification.
 
 ## 2. Decision
 
@@ -44,11 +44,12 @@ interface MalwareEngine : AutoCloseable {
 
 The final package names may follow the repository's established source layout, but the semantics below are frozen.
 
-- `VerifiedRuleSet` is an immutable value created only by the existing signed-pack verification/activation path. It carries verified rule bytes plus pack ID, version, content digest, engine compatibility, expiry/revocation status and verification provenance. Its constructor/factory must not be public to arbitrary UI or network callers.
+- `VerifiedRuleSet` is an immutable value intended to be created only by a future signed-pack verification/activation component. It carries rule bytes plus pack ID, version, content digest, engine compatibility, expiry/revocation status and verification provenance. Its constructor/factory must not be public to arbitrary UI or network callers.
+- **Current-state restriction:** no signed-pack verifier was found in the inspected app source. P1 implementation may add the typed boundary and test-only fixtures, but must not add a production factory that accepts arbitrary rule bytes or claims cryptographic verification. Production native-rule activation remains disabled until a separately reviewed verifier establishes signature, schema, compatibility, expiry, revocation and monotonic-version guarantees.
 - The adapter rejects missing, expired, revoked, incompatible or otherwise unverified rules before native compilation.
 - The adapter reads the user-authorized stream into a bounded buffer; maximum input is **25 MiB**. If declared size exceeds the limit, reject before allocation. If the stream crosses the limit, stop and return `INPUT_TOO_LARGE`; never truncate or scan a prefix as if complete.
 - A known declared size is advisory only; actual bytes read are authoritative. Empty input is valid only if existing product policy explicitly permits it; otherwise return `INVALID_INPUT`.
-- Timeout is bounded to **1–30,000 ms**; invalid values are rejected. The adapter enforces an overall deadline and passes the remaining budget to the engine.
+- Timeout is bounded to **1–30,000 ms**; invalid values are rejected. The adapter checks the elapsed deadline between stream reads and passes the bounded scan timeout to the engine. A blocking SAF stream read cannot be forcibly interrupted by the current synchronous API; do not claim a hard end-to-end deadline or cancellation until a separately tested cancellable I/O design exists.
 - No raw pointer, native address, or native handle is exposed to UI/domain callers.
 
 ### 2.3 Typed result contract
@@ -95,8 +96,8 @@ The current C ABI has no native cancellation primitive. P1 must not claim cancel
 ### 2.5 Data flow and trust boundary
 
 1. User selects a file through the existing SAF flow.
-2. Existing signed-pack verifier validates signature, schema, engine compatibility, expiry, revocation and monotonic version.
-3. Only a resulting `VerifiedRuleSet` can be passed to the adapter.
+2. **Future production prerequisite:** a signed-pack verifier must validate signature, schema, engine compatibility, expiry, revocation and monotonic version. This component is absent from the current inspected app source.
+3. Only a resulting verifier-issued `VerifiedRuleSet` may be passed to the production adapter. P1 instrumentation may use test-only rule fixtures; those fixtures must not be available to production UI or runtime flows.
 4. Adapter enforces the 25 MiB bound, reads the complete selected file and computes SHA-256.
 5. JNI marshals bytes and calls the Rust engine.
 6. Adapter maps the native result to the typed Kotlin result with file/ruleset/engine provenance.
@@ -125,13 +126,13 @@ No rules are downloaded, activated, updated or authorized by the scanner. No arb
 
 ## 5. P1 implementation acceptance
 
-P1.B–F may proceed against this ADR. They must prove, on one exact source SHA:
+P1.B–F may proceed against this ADR, with production rule activation explicitly blocked pending a signed-pack verifier. They must prove, on one exact source SHA:
 
 1. Locked Rust/NDK/CMake build produces JNI and YARA-X libraries for `arm64-v8a`.
 2. APK contains both required native libraries under `lib/arm64-v8a/`; APK inspection records hashes and ABI.
 3. App process loads JNI and invokes the packaged Rust engine through Kotlin, not through the POC's standalone C test.
 4. Kotlin adapter enforces 25 MiB, complete-read semantics, deadline bounds and idempotent close.
-5. Only verifier-issued `VerifiedRuleSet` reaches native compilation.
+5. Production rule activation remains disabled until a reviewed signed-pack verifier exists; test-only fixtures are isolated to instrumentation and only those test fixtures reach native compilation in CI.
 6. Instrumented app tests cover EICAR match, benign no-match, malformed/invalid rule pack, oversized stream, timeout, missing native library/unsupported ABI where testable, repeated create/scan/close and concurrent independent handles.
 7. APK build, unit/instrumentation tests, native tests, dependency/SBOM/license checks and secret scanning pass.
 8. CI publishes the APK and machine-readable manifest tied to the exact commit SHA and artifact hashes.
