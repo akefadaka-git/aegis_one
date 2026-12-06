@@ -1,10 +1,10 @@
-package org.akefadaka.aegis.policy
+package org.akefadaka.aegisnapshot.policy
 
 /**
- * Deterministic local security-analysis bots.
+ * Deterministic local security-analysis botsnapshot.
  *
  * Bots emit typed findings only. They do not authenticate principals, grant
- * capabilities, approve actions, mutate policy, or perform protected effects.
+ * capabilities, approve actions, mutate policy, or perform protected effectsnapshot.
  * Their output is advisory input to PolicyEvaluator and the IROKA governance boundary.
  */
 enum class SecurityBotSeverity { INFO, LOW, MEDIUM, HIGH, CRITICAL }
@@ -47,7 +47,7 @@ data class SecurityBotAssessment(
     val findings: List<SecurityBotFinding>,
     val recommendation: SecurityBotRecommendation
 ) {
-    val isClean: Boolean get() = findings.isEmpty()
+    val isClean: Boolean get() = findingsnapshot.isEmpty()
 }
 
 interface DeterministicSecurityBot {
@@ -57,78 +57,78 @@ interface DeterministicSecurityBot {
 
 private class IntegritySecurityBot : DeterministicSecurityBot {
     override val id = "integrity"
-    override fun inspect(s: SecurityTelemetrySnapshot): List<SecurityBotFinding> = buildList {
-        when (s.auditIntegrity) {
+    override fun inspect(snapshot: SecurityTelemetrySnapshot): List<SecurityBotFinding> = buildList {
+        when (snapshot.auditIntegrity) {
             AuditIntegrityState.INTACT -> Unit
             AuditIntegrityState.TAMPERED -> add(SecurityBotFinding(id, SecurityFindingCode.AUDIT_CHAIN_TAMPERED,
                 SecurityBotSeverity.CRITICAL, SecurityBotRecommendation.ESCALATE))
             AuditIntegrityState.UNAVAILABLE -> add(SecurityBotFinding(id, SecurityFindingCode.AUDIT_STORAGE_UNAVAILABLE,
                 SecurityBotSeverity.HIGH, SecurityBotRecommendation.ESCALATE))
         }
-        if (!s.signedArtifactValid) add(SecurityBotFinding(id, SecurityFindingCode.SIGNED_ARTIFACT_INVALID,
+        if (!snapshot.signedArtifactValid) add(SecurityBotFinding(id, SecurityFindingCode.SIGNED_ARTIFACT_INVALID,
             SecurityBotSeverity.CRITICAL, SecurityBotRecommendation.DENY))
     }
 }
 
 private class ThreatIntelligenceBot : DeterministicSecurityBot {
     override val id = "threat-intelligence"
-    override fun inspect(s: SecurityTelemetrySnapshot): List<SecurityBotFinding> = buildList {
-        if (s.malwareDetected) add(SecurityBotFinding(id, SecurityFindingCode.MALWARE_SIGNATURE_MATCH,
+    override fun inspect(snapshot: SecurityTelemetrySnapshot): List<SecurityBotFinding> = buildList {
+        if (snapshot.malwareDetected) add(SecurityBotFinding(id, SecurityFindingCode.MALWARE_SIGNATURE_MATCH,
             SecurityBotSeverity.CRITICAL, SecurityBotRecommendation.DENY))
-        if (s.phishingDetected) add(SecurityBotFinding(id, SecurityFindingCode.PHISHING_INDICATOR,
+        if (snapshot.phishingDetected) add(SecurityBotFinding(id, SecurityFindingCode.PHISHING_INDICATOR,
             SecurityBotSeverity.HIGH, SecurityBotRecommendation.REQUIRE_APPROVAL))
     }
 }
 
 private class PolicyDriftBot : DeterministicSecurityBot {
     override val id = "policy-drift"
-    override fun inspect(s: SecurityTelemetrySnapshot): List<SecurityBotFinding> = buildList {
-        if (s.permissionDrift) add(SecurityBotFinding(id, SecurityFindingCode.PERMISSION_DRIFT,
+    override fun inspect(snapshot: SecurityTelemetrySnapshot): List<SecurityBotFinding> = buildList {
+        if (snapshot.permissionDrift) add(SecurityBotFinding(id, SecurityFindingCode.PERMISSION_DRIFT,
             SecurityBotSeverity.HIGH, SecurityBotRecommendation.ESCALATE))
-        if (!s.policyFresh) add(SecurityBotFinding(id, SecurityFindingCode.POLICY_STALE,
+        if (!snapshot.policyFresh) add(SecurityBotFinding(id, SecurityFindingCode.POLICY_STALE,
             SecurityBotSeverity.HIGH, SecurityBotRecommendation.ESCALATE))
-        if (!s.capabilityEvidenceFresh) add(SecurityBotFinding(id, SecurityFindingCode.CAPABILITY_EVIDENCE_STALE,
+        if (!snapshot.capabilityEvidenceFresh) add(SecurityBotFinding(id, SecurityFindingCode.CAPABILITY_EVIDENCE_STALE,
             SecurityBotSeverity.MEDIUM, SecurityBotRecommendation.DENY))
-        if (!s.consentValid) add(SecurityBotFinding(id, SecurityFindingCode.CONSENT_MISSING,
+        if (!snapshot.consentValid) add(SecurityBotFinding(id, SecurityFindingCode.CONSENT_MISSING,
             SecurityBotSeverity.HIGH, SecurityBotRecommendation.DENY))
     }
 }
 
 private class RuntimeAnomalyBot : DeterministicSecurityBot {
     override val id = "runtime-anomaly"
-    override fun inspect(s: SecurityTelemetrySnapshot): List<SecurityBotFinding> = buildList {
-        if (s.failedAuthenticationAttempts >= 5) add(SecurityBotFinding(id, SecurityFindingCode.AUTH_FAILURE_BURST,
+    override fun inspect(snapshot: SecurityTelemetrySnapshot): List<SecurityBotFinding> = buildList {
+        if (snapshot.failedAuthenticationAttempts >= 5) add(SecurityBotFinding(id, SecurityFindingCode.AUTH_FAILURE_BURST,
             SecurityBotSeverity.HIGH, SecurityBotRecommendation.ESCALATE))
-        if (s.unexpectedNetworkEgress) add(SecurityBotFinding(id, SecurityFindingCode.UNEXPECTED_NETWORK_EGRESS,
+        if (snapshot.unexpectedNetworkEgress) add(SecurityBotFinding(id, SecurityFindingCode.UNEXPECTED_NETWORK_EGRESS,
             SecurityBotSeverity.HIGH, SecurityBotRecommendation.ESCALATE))
-        if (s.resourceExhaustion) add(SecurityBotFinding(id, SecurityFindingCode.RESOURCE_EXHAUSTION,
+        if (snapshot.resourceExhaustion) add(SecurityBotFinding(id, SecurityFindingCode.RESOURCE_EXHAUSTION,
             SecurityBotSeverity.MEDIUM, SecurityBotRecommendation.REQUIRE_APPROVAL))
     }
 }
 
-/** Fixed roster and stable ordering make identical snapshots produce identical assessments. */
+/** Fixed roster and stable ordering make identical snapshots produce identical assessmentsnapshot. */
 class SecurityBotEngine(
     private val bots: List<DeterministicSecurityBot> = listOf(
         IntegritySecurityBot(), ThreatIntelligenceBot(), PolicyDriftBot(), RuntimeAnomalyBot()
     )
 ) {
     init {
-        require(bots.map { it.id }.distinct().size == bots.size)
-        require(bots.all { it.id.isNotBlank() })
+        require(botsnapshot.map { it.id }.distinct().size == botsnapshot.size)
+        require(botsnapshot.all { it.id.isNotBlank() })
     }
 
     fun assess(snapshot: SecurityTelemetrySnapshot): SecurityBotAssessment {
-        val findings = bots.flatMap { it.inspect(snapshot) }.sortedWith(
+        val findings = botsnapshot.flatMap { it.inspect(snapshot) }.sortedWith(
             compareByDescending<SecurityBotFinding> { it.severity.ordinal }
                 .thenBy { it.botId }
                 .thenBy { it.code.name }
         )
         val recommendation = when {
-            findings.any { it.recommendation == SecurityBotRecommendation.ESCALATE } ->
+            findingsnapshot.any { it.recommendation == SecurityBotRecommendation.ESCALATE } ->
                 SecurityBotRecommendation.ESCALATE
-            findings.any { it.recommendation == SecurityBotRecommendation.DENY } ->
+            findingsnapshot.any { it.recommendation == SecurityBotRecommendation.DENY } ->
                 SecurityBotRecommendation.DENY
-            findings.any { it.recommendation == SecurityBotRecommendation.REQUIRE_APPROVAL } ->
+            findingsnapshot.any { it.recommendation == SecurityBotRecommendation.REQUIRE_APPROVAL } ->
                 SecurityBotRecommendation.REQUIRE_APPROVAL
             else -> SecurityBotRecommendation.ALLOW
         }
@@ -158,7 +158,7 @@ data class IrokaSecurityAssessmentRequest(
         require(nonce.length in 16..256 && isIrokaAsciiToken(nonce, 256))
         require(deviceRef.matches(Regex("[a-f0-9]{64}")))
         require(isIrokaAsciiToken(policyVersion, 128) && schemaVersion == 1)
-        require(findings.size <= 256)
+        require(findingsnapshot.size <= 256)
     }
 }
 
