@@ -35,7 +35,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   verify:
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
       contents: read
@@ -55,7 +55,7 @@ jobs:
       - name: Install pinned Android NDK and CMake
         uses: android-actions/setup-android@v4
         with:
-          packages: 'ndk;27.2.12479018 cmake;3.22.1'
+          packages: 'ndk;27.2.12479018 cmake;3.22.1 system-images;android-35;google_apis;arm64-v8a'
       - name: Install pinned Gitleaks
         run: |
           curl -fsSL https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_linux_arm64.tar.gz -o /tmp/gitleaks.tar.gz
@@ -97,20 +97,51 @@ jobs:
           }
           EOF
           sha256sum "$apk" "$rust_lib" "$jni_lib" | tee "$RUNNER_TEMP/aegis-apk-sha256.txt"
-      - name: Run Android instrumentation tests on an API 35 ARM64 emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: arm64-v8a
-          profile: pixel_2
-          cores: 4
-          ram-size: 6144M
-          heap-size: 1536M
-          emulator-boot-timeout: 1800
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          disable-animations: true
-          script: ./gradlew --no-daemon connectedDebugAndroidTest
+      - name: Boot API 35 ARM64 emulator with explicit QEMU TCG and run instrumentation
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/android-instrumentation
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          echo "Creating ARM64 API 35 AVD for software emulation"
+          echo "no" | avdmanager create avd --force -n aegis_api35_arm64 -k "system-images;android-35;google_apis;arm64-v8a" -d pixel_2
+          adb start-server
+          emulator -avd aegis_api35_arm64 -port 5554 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -accel off -wipe-data > artifacts/android-instrumentation/emulator.log 2>&1 &
+          emulator_pid=$!
+          echo "$emulator_pid" > artifacts/android-instrumentation/emulator.pid
+          booted=false
+          for attempt in $(seq 1 240); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              echo "ARM64 emulator process exited before boot completed"
+              cat artifacts/android-instrumentation/emulator.log
+              exit 1
+            fi
+            if adb devices | grep -q '^emulator-5554[[:space:]]*device$'; then
+              boot_state="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              if [ "$boot_state" = "1" ]; then
+                booted=true
+                break
+              fi
+            fi
+            sleep 10
+          done
+          if [ "$booted" != true ]; then
+            adb devices -l > artifacts/android-instrumentation/adb-devices.txt 2>&1 || true
+            cat artifacts/android-instrumentation/emulator.log
+            exit 1
+          fi
+          adb -s emulator-5554 shell getprop > artifacts/android-instrumentation/device-getprop.txt
+          adb -s emulator-5554 shell wm dismiss-keyguard || true
+          adb -s emulator-5554 shell settings put global window_animation_scale 0 || true
+          adb -s emulator-5554 shell settings put global transition_animation_scale 0 || true
+          adb -s emulator-5554 shell settings put global animator_duration_scale 0 || true
+          echo "API 35 ARM64 emulator boot completed; running connectedDebugAndroidTest"
+          ./gradlew --no-daemon --stacktrace connectedDebugAndroidTest
+          adb -s emulator-5554 logcat -b all -d -v threadtime > artifacts/android-instrumentation/logcat.txt 2>&1 || true
+          adb devices -l > artifacts/android-instrumentation/adb-devices.txt 2>&1 || true
+          adb -s emulator-5554 emu kill || true
+          wait "$emulator_pid" || true
       - name: Validate SBOM coverage and dependency references
         run: python3 .github/scripts/validate_sbom.py
       - name: Preserve CI evidence
@@ -140,6 +171,7 @@ jobs:
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/debug/aegis-yara-apk-manifest.json
             ${{ runner.temp }}/aegis-apk-sha256.txt
+            artifacts/android-instrumentation/**
             **/build/outputs/androidTest-results/connected/**/*.xml
             **/build/reports/androidTests/connected/**
             **/build/test-results/**/*.xml
