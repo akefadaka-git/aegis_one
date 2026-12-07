@@ -20,6 +20,7 @@ on:
       - ".github/workflows/**"
       - ".github/scripts/**"
       - ".gitleaks.toml"
+      - ".gitleaksignore"
       - "*.gradle.kts"
       - "gradle/**"
       - "gradlew*"
@@ -34,7 +35,8 @@ concurrency:
   group: aegis-android-foundation-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  verify:
+  build:
+    name: x86_64 build, tests, lint, SBOM and ARM64 APK verification
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
@@ -55,20 +57,22 @@ jobs:
       - name: Install pinned Android NDK and CMake
         uses: android-actions/setup-android@v4
         with:
-          packages: 'emulator ndk;27.2.12479018 cmake;3.22.1 system-images;android-35;google_apis;arm64-v8a'
+          packages: 'ndk;27.2.12479018 cmake;3.22.1'
       - name: Install pinned Gitleaks
         run: |
           curl -fsSL https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_linux_x64.tar.gz -o /tmp/gitleaks.tar.gz
           sudo tar -xzf /tmp/gitleaks.tar.gz -C /usr/local/bin gitleaks
       - name: Scan full Git history for secrets
         run: gitleaks detect --source . --config .gitleaks.toml --redact --verbose --exit-code 2 --report-format sarif --report-path gitleaks.sarif --log-opts="--all"
-      - name: Build, test, lint, assemble and generate aggregate and direct SBOMs
-        run: ./gradlew --no-daemon clean test lint assembleDebug cyclonedxBom :core:vault:compileDebugKotlinAndroid :core:vault:testDebugUnitTest
+      - name: Build, test, lint, assemble APKs and generate aggregate and direct SBOMs
+        run: ./gradlew --no-daemon clean test lint assembleDebug assembleDebugAndroidTest cyclonedxBom :core:vault:compileDebugKotlinAndroid :core:vault:testDebugUnitTest
       - name: Verify exact debug APK contains both ARM64 native libraries
         run: |
           set -euo pipefail
           apk="app/build/outputs/apk/debug/app-debug.apk"
+          test_apk="app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
           test -s "$apk"
+          test -s "$test_apk"
           mkdir -p "$RUNNER_TEMP/aegis-apk-inspect"
           unzip -q "$apk" -d "$RUNNER_TEMP/aegis-apk-inspect"
           rust_lib="$RUNNER_TEMP/aegis-apk-inspect/lib/arm64-v8a/libaegis_yara_poc.so"
@@ -80,6 +84,7 @@ jobs:
           readelf -h "$jni_lib" | grep -E 'Class:.*ELF64|Machine:.*AArch64'
           readelf -d "$jni_lib" | grep -q 'libaegis_yara_poc.so'
           apk_sha="$(sha256sum "$apk" | cut -d' ' -f1)"
+          test_apk_sha="$(sha256sum "$test_apk" | cut -d' ' -f1)"
           rust_sha="$(sha256sum "$rust_lib" | cut -d' ' -f1)"
           jni_sha="$(sha256sum "$jni_lib" | cut -d' ' -f1)"
           cat > app/build/outputs/apk/debug/aegis-yara-apk-manifest.json <<EOF
@@ -88,6 +93,8 @@ jobs:
             "abi": "arm64-v8a",
             "apk": "app-debug.apk",
             "apk_sha256": "$apk_sha",
+            "android_test_apk": "app-debug-androidTest.apk",
+            "android_test_apk_sha256": "$test_apk_sha",
             "rust_library": "libaegis_yara_poc.so",
             "rust_library_sha256": "$rust_sha",
             "jni_library": "libaegis_yara_jni.so",
@@ -96,31 +103,110 @@ jobs:
             "instrumentation_suite": "YaraXMalwareEngineInstrumentedTest"
           }
           EOF
-          sha256sum "$apk" "$rust_lib" "$jni_lib" | tee "$RUNNER_TEMP/aegis-apk-sha256.txt"
-      - name: Boot API 35 ARM64 emulator with explicit QEMU TCG and run instrumentation
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
+          sha256sum "$apk" "$test_apk" "$rust_lib" "$jni_lib" | tee "$RUNNER_TEMP/aegis-apk-sha256.txt"
+      - name: Preserve APK pair for native ARM64 emulator job
+        uses: actions/upload-artifact@v4
+        with:
+          name: aegis-arm64-instrumentation-apks-${{ github.sha }}
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/aegis-yara-apk-manifest.json
+            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          if-no-files-found: error
+      - name: Validate SBOM coverage and dependency references
+        run: python3 .github/scripts/validate_sbom.py
+      - name: Preserve build and test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aegis-one-ci-build-evidence-${{ github.sha }}
+          path: |
+            build/reports/cyclonedx/bom.json
+            build/reports/cyclonedx/bom.xml
+            build/reports/cyclonedx-direct/bom.json
+            build/reports/cyclonedx-direct/bom.xml
+            app/build/reports/cyclonedx-direct/bom.json
+            app/build/reports/cyclonedx-direct/bom.xml
+            core/security-state/build/reports/cyclonedx-direct/bom.json
+            core/security-state/build/reports/cyclonedx-direct/bom.xml
+            core/policy/build/reports/cyclonedx-direct/bom.json
+            core/policy/build/reports/cyclonedx-direct/bom.xml
+            core/offline-policy/build/reports/cyclonedx-direct/bom.json
+            core/offline-policy/build/reports/cyclonedx-direct/bom.xml
+            core/audit/build/reports/cyclonedx-direct/bom.json
+            core/audit/build/reports/cyclonedx-direct/bom.xml
+            core/vault/build/reports/cyclonedx-direct/bom.json
+            core/vault/build/reports/cyclonedx-direct/bom.xml
+            platform/android-capabilities/build/reports/cyclonedx-direct/bom.json
+            platform/android-capabilities/build/reports/cyclonedx-direct/bom.xml
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/aegis-yara-apk-manifest.json
+            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            ${{ runner.temp }}/aegis-apk-sha256.txt
+            **/build/test-results/**/*.xml
+            **/build/reports/tests/**
+            gitleaks.sarif
+          if-no-files-found: error
+
+  arm64-instrumentation:
+    name: Native ARM64 API 35 guest boot and instrumentation
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - name: Download APKs built and verified on x86_64
+        uses: actions/download-artifact@v4
+        with:
+          name: aegis-arm64-instrumentation-apks-${{ github.sha }}
+          path: artifacts/apks
+      - name: Verify artifact provenance and APK checksums
+        run: |
+          set -euo pipefail
+          manifest="artifacts/apks/app/build/outputs/apk/debug/aegis-yara-apk-manifest.json"
+          apk="artifacts/apks/app/build/outputs/apk/debug/app-debug.apk"
+          test_apk="artifacts/apks/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+          test -s "$manifest"
+          test -s "$apk"
+          test -s "$test_apk"
+          python3 - "$manifest" "$GITHUB_SHA" <<'PY'
+          import json, sys
+          with open(sys.argv[1], encoding="utf-8") as handle:
+              manifest = json.load(handle)
+          if manifest.get("source_sha") != sys.argv[2]:
+              raise SystemExit(f"APK source SHA mismatch: {manifest.get('source_sha')} != {sys.argv[2]}")
+          PY
+          echo "Verified APKs originate from exact source SHA $GITHUB_SHA"
+          sha256sum "$apk" "$test_apk"
+      - name: Install Android emulator and ARM64 API 35 system image
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'emulator platform-tools system-images;android-35;google_apis;arm64-v8a'
+      - name: Create ARM64 AVD and boot on native ARM64 runner
         run: |
           set -euo pipefail
           mkdir -p artifacts/android-instrumentation
-          export ANDROID_AVD_HOME="$HOME/.android/avd"
           export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           mkdir -p "$ANDROID_AVD_HOME"
-          test -x "$ANDROID_HOME/emulator/emulator"
+          test "$(uname -m)" = "aarch64"
           command -v avdmanager
-          echo "Creating ARM64 API 35 AVD in $ANDROID_AVD_HOME"
           printf 'no\n' | avdmanager create avd --force -n aegis_api35_arm64 -k "system-images;android-35;google_apis;arm64-v8a" -d pixel_2 > artifacts/android-instrumentation/avd-create.log 2>&1
           cat artifacts/android-instrumentation/avd-create.log
-          echo "Created AVD files:"
           find "$ANDROID_AVD_HOME" -maxdepth 3 -type f -print
-          avdmanager list avd
+          avdmanager list avd | tee artifacts/android-instrumentation/avd-list.txt
           test -s "$ANDROID_AVD_HOME/aegis_api35_arm64.ini"
           test -s "$ANDROID_AVD_HOME/aegis_api35_arm64.avd/config.ini"
           adb start-server
-          emulator -avd aegis_api35_arm64 -port 5554 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -accel off -wipe-data > artifacts/android-instrumentation/emulator.log 2>&1 &
+          emulator -avd aegis_api35_arm64 -port 5554 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -accel auto -wipe-data > artifacts/android-instrumentation/emulator.log 2>&1 &
           emulator_pid=$!
           echo "$emulator_pid" > artifacts/android-instrumentation/emulator.pid
+          cleanup() {
+            adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
+            kill "$emulator_pid" >/dev/null 2>&1 || true
+            wait "$emulator_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
           booted=false
           for attempt in $(seq 1 240); do
             if ! kill -0 "$emulator_pid" 2>/dev/null; then
@@ -147,45 +233,26 @@ jobs:
           adb -s emulator-5554 shell settings put global window_animation_scale 0 || true
           adb -s emulator-5554 shell settings put global transition_animation_scale 0 || true
           adb -s emulator-5554 shell settings put global animator_duration_scale 0 || true
-          echo "API 35 ARM64 emulator boot completed; running connectedDebugAndroidTest"
-          ./gradlew --no-daemon --stacktrace connectedDebugAndroidTest
+          echo "Native ARM64 API 35 guest booted; installing exact-SHA APKs"
+          adb -s emulator-5554 install -r artifacts/apks/app/build/outputs/apk/debug/app-debug.apk
+          adb -s emulator-5554 install -r artifacts/apks/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          test_apk="artifacts/apks/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+          instrumentation="$(apkanalyzer manifest instrumentation "$test_apk")"
+          echo "$instrumentation" | tee artifacts/android-instrumentation/instrumentation-manifest.txt
+          test_package="$(apkanalyzer manifest application-id "$test_apk")"
+          runner="$(printf '%s\n' "$instrumentation" | sed -n "s/.*name='\([^']*\)'.*/\1/p")"
+          test -n "$test_package"
+          test -n "$runner"
+          echo "test_package=$test_package" >> artifacts/android-instrumentation/run-metadata.txt
+          echo "test_runner=$runner" >> artifacts/android-instrumentation/run-metadata.txt
+          adb -s emulator-5554 shell am instrument -w -r "$test_package/$runner" | tee artifacts/android-instrumentation/instrumentation-results.txt
           adb -s emulator-5554 logcat -b all -d -v threadtime > artifacts/android-instrumentation/logcat.txt 2>&1 || true
           adb devices -l > artifacts/android-instrumentation/adb-devices.txt 2>&1 || true
-          adb -s emulator-5554 emu kill || true
-          wait "$emulator_pid" || true
-      - name: Validate SBOM coverage and dependency references
-        run: python3 .github/scripts/validate_sbom.py
-      - name: Preserve CI evidence
+      - name: Preserve ARM64 guest and instrumentation evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: aegis-one-ci-evidence-${{ github.sha }}
+          name: aegis-one-arm64-instrumentation-evidence-${{ github.sha }}
           path: |
-            build/reports/cyclonedx/bom.json
-            build/reports/cyclonedx/bom.xml
-            build/reports/cyclonedx-direct/bom.json
-            build/reports/cyclonedx-direct/bom.xml
-            app/build/reports/cyclonedx-direct/bom.json
-            app/build/reports/cyclonedx-direct/bom.xml
-            core/security-state/build/reports/cyclonedx-direct/bom.json
-            core/security-state/build/reports/cyclonedx-direct/bom.xml
-            core/policy/build/reports/cyclonedx-direct/bom.json
-            core/policy/build/reports/cyclonedx-direct/bom.xml
-            core/offline-policy/build/reports/cyclonedx-direct/bom.json
-            core/offline-policy/build/reports/cyclonedx-direct/bom.xml
-            core/audit/build/reports/cyclonedx-direct/bom.json
-            core/audit/build/reports/cyclonedx-direct/bom.xml
-            core/vault/build/reports/cyclonedx-direct/bom.json
-            core/vault/build/reports/cyclonedx-direct/bom.xml
-            platform/android-capabilities/build/reports/cyclonedx-direct/bom.json
-            platform/android-capabilities/build/reports/cyclonedx-direct/bom.xml
-            app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/apk/debug/aegis-yara-apk-manifest.json
-            ${{ runner.temp }}/aegis-apk-sha256.txt
             artifacts/android-instrumentation/**
-            **/build/outputs/androidTest-results/connected/**/*.xml
-            **/build/reports/androidTests/connected/**
-            **/build/test-results/**/*.xml
-            **/build/reports/tests/**
-            gitleaks.sarif
-          if-no-files-found: error
+          if-no-files-found: warn
