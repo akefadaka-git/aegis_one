@@ -151,7 +151,7 @@ jobs:
   arm64-instrumentation:
     name: Native ARM64 API 35 guest boot and instrumentation
     needs: build
-    runs-on: ubuntu-24.04-arm
+    runs-on: macos-15
     timeout-minutes: 90
     steps:
       - name: Download APKs built and verified on x86_64
@@ -189,7 +189,7 @@ jobs:
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           mkdir -p "$ANDROID_AVD_HOME"
-          test "$(uname -m)" = "aarch64"
+          test "$(uname -m)" = "arm64"
           command -v avdmanager
           printf 'no\n' | avdmanager create avd --force -n aegis_api35_arm64 -k "system-images;android-35;google_apis;arm64-v8a" -d pixel_2 > artifacts/android-instrumentation/avd-create.log 2>&1
           cat artifacts/android-instrumentation/avd-create.log
@@ -234,9 +234,9 @@ jobs:
           adb -s emulator-5554 shell settings put global transition_animation_scale 0 || true
           adb -s emulator-5554 shell settings put global animator_duration_scale 0 || true
           echo "Native ARM64 API 35 guest booted; installing exact-SHA APKs"
-          adb -s emulator-5554 install -r artifacts/apks/app/build/outputs/apk/debug/app-debug.apk
-          adb -s emulator-5554 install -r artifacts/apks/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-          test_apk="artifacts/apks/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+          adb -s emulator-5554 install -r artifacts/apks/debug/app-debug.apk
+          adb -s emulator-5554 install -r artifacts/apks/androidTest/debug/app-debug-androidTest.apk
+          test_apk="artifacts/apks/androidTest/debug/app-debug-androidTest.apk"
           instrumentation="$(apkanalyzer manifest instrumentation "$test_apk")"
           echo "$instrumentation" | tee artifacts/android-instrumentation/instrumentation-manifest.txt
           test_package="$(apkanalyzer manifest application-id "$test_apk")"
@@ -245,9 +245,19 @@ jobs:
           test -n "$runner"
           echo "test_package=$test_package" >> artifacts/android-instrumentation/run-metadata.txt
           echo "test_runner=$runner" >> artifacts/android-instrumentation/run-metadata.txt
-          adb -s emulator-5554 shell am instrument -w -r "$test_package/$runner" | tee artifacts/android-instrumentation/instrumentation-results.txt
+          set +e
+          adb -s emulator-5554 shell am instrument -w -r "$test_package/$runner" 2>&1 | tee artifacts/android-instrumentation/instrumentation-results.txt
+          instrument_status=${PIPESTATUS[0]}
+          set -e
           adb -s emulator-5554 logcat -b all -d -v threadtime > artifacts/android-instrumentation/logcat.txt 2>&1 || true
           adb devices -l > artifacts/android-instrumentation/adb-devices.txt 2>&1 || true
+          echo "instrumentation_exit=$instrument_status" >> artifacts/android-instrumentation/run-metadata.txt
+          if [ "$instrument_status" -ne 0 ]; then exit "$instrument_status"; fi
+          grep -Eq 'OK \\([0-9]+ tests?\\)' artifacts/android-instrumentation/instrumentation-results.txt
+          if grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed' artifacts/android-instrumentation/instrumentation-results.txt; then
+            echo "Instrumentation reported a failure"
+            exit 1
+          fi
       - name: Preserve ARM64 guest and instrumentation evidence
         if: always()
         uses: actions/upload-artifact@v4
