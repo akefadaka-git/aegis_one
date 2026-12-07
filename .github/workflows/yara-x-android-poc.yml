@@ -317,11 +317,19 @@ jobs:
             exit 1
           fi
           timeout 60s /usr/bin/adb -s emulator-5554 wait-for-device
+          # Android 15 first boot is exceptionally slow under ARM64 TCG:
+          # the prior guest reached system_server boot phase 500 and arm64-v8a,
+          # but was still initializing services when the original 10-minute
+          # limit expired. Allow up to 45 minutes within the 120-minute job cap.
           booted=false
-          for attempt in $(seq 1 120); do
+          for attempt in $(seq 1 540); do
             if [ "$(timeout 10s /usr/bin/adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; then
               booted=true
               break
+            fi
+            if (( attempt % 60 == 0 )); then
+              echo "Android guest boot progress after $((attempt * 5 / 60)) minutes:"
+              timeout 10s /usr/bin/adb -s emulator-5554 shell 'printf "boot_completed="; getprop sys.boot_completed; printf "zygote="; getprop init.svc.zygote; printf "system_server_count="; getprop sys.system_server.start_count; printf "uptime="; cat /proc/uptime' || true
             fi
             sleep 5
           done
