@@ -63,10 +63,13 @@ object SignedRuleCatalogParser {
             val digest = fields[5]
             if (!id.matches(idPattern)) return Result.Invalid("provenance-rule-id-invalid")
             if (previousId != null && previousId >= id) return Result.Invalid("provenance-order-or-duplicate")
-            if (author.length > 160 || author.any { it.code < 0x20 }) return Result.Invalid("provenance-author-invalid")
+            if (author.length > 160 || author.any { Character.isISOControl(it) }) {
+                return Result.Invalid("provenance-author-invalid")
+            }
             val uri = try { URI(source) } catch (_: Exception) { null }
             if (uri == null || uri.scheme != "https" || uri.host.isNullOrBlank() ||
-                uri.userInfo != null || uri.fragment != null || source.length > 512) {
+                uri.userInfo != null || uri.fragment != null ||
+                (uri.port != -1 && uri.port !in 1..65_535) || source.length > 512) {
                 return Result.Invalid("provenance-source-invalid")
             }
             if (!license.matches(spdxPattern) || license.equals("NOASSERTION", true) ||
