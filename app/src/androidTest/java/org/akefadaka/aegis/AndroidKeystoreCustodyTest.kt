@@ -27,6 +27,7 @@ import javax.crypto.spec.GCMParameterSpec
  *
  * Uses one ephemeral AES key per test, synthetic in-memory bytes only, and
  * deletes the alias in finally. This does not exercise or modify core/vault.
+ * CI executes this suite on a native Apple Silicon API 35 ARM64 guest.
  */
 @RunWith(AndroidJUnit4::class)
 class AndroidKeystoreCustodyTest {
