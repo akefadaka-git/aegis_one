@@ -6,8 +6,12 @@ import org.junit.Test
 
 class SignedRuleCatalogParserTest {
     // Fixtures intentionally use canonical LF endings and lexicographic rule-ID order.
-    private fun record(id: String = "rule.alpha", license: String = "MIT") =
-        "$id\tExample Author\thttps://example.org/rules/alpha\t$license\t1.0.0\t${"a".repeat(64)}"
+    private fun record(
+        id: String = "rule.alpha",
+        author: String = "Example Author",
+        source: String = "https://example.org/rules/alpha",
+        license: String = "MIT",
+    ) = "$id\t$author\t$source\t$license\t1.0.0\t${"a".repeat(64)}"
 
     private fun catalog(vararg records: String) =
         (listOf(SignedRuleCatalogParser.HEADER) + records).joinToString("\n", postfix = "\n")
@@ -34,7 +38,23 @@ class SignedRuleCatalogParserTest {
         val badSource = record().replace("https://example.org/rules/alpha", "http://example.org/rules/alpha")
         assertEquals("provenance-source-invalid", (SignedRuleCatalogParser.parse(catalog(badSource)) as SignedRuleCatalogParser.Result.Invalid).reason)
         val badDigest = record().dropLast(1) + "z"
-        assertEquals("provenance-digest-invalid", (SignedRuleCatalogParser.parse(catalog(badDigest)) as SignedRuleCatalogParser.Result.Invalid).reason)
+        assertEquals("provenance-digest-invalid", (SignedRuleCatalogParser.parse(catalog(badDigest.toString())) as SignedRuleCatalogParser.Result.Invalid).reason)
+    }
+
+    @Test fun rejectsOutOfRangeHttpsPorts() {
+        val badPort = record(source = "https://example.org:65536/rules/alpha")
+        assertEquals(
+            "provenance-source-invalid",
+            (SignedRuleCatalogParser.parse(catalog(badPort)) as SignedRuleCatalogParser.Result.Invalid).reason
+        )
+    }
+
+    @Test fun rejectsUnicodeControlCharactersInAuthor() {
+        val badAuthor = record(author = "Example\u007fAuthor")
+        assertEquals(
+            "provenance-author-invalid",
+            (SignedRuleCatalogParser.parse(catalog(badAuthor)) as SignedRuleCatalogParser.Result.Invalid).reason
+        )
     }
 
     @Test fun rejectsNonCanonicalLineEndingsAndInvalidUtf8() {
