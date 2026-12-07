@@ -251,7 +251,7 @@ jobs:
           # default virtio machine instead of overriding it with generic virt.
           "$EMULATOR" -avd aegis-arm64 \
             -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none \
-            -no-metrics -verbose -accel off -gpu swiftshader_indirect \
+            -no-metrics -verbose -show-kernel -accel off -gpu swiftshader_indirect \
             -feature -Vulkan -feature -BluetoothEmulation -feature -Uwb \
             -port 5554 -qemu -machine gic-version=3 -cpu cortex-a57 \
             > "$RUNNER_TEMP/android-arm64-emulator.log" 2>&1 &
@@ -326,8 +326,25 @@ jobs:
             sleep 5
           done
           if [ "$booted" != true ]; then
-            echo "Android guest did not complete boot:" >&2
-            tail -n 160 "$RUNNER_TEMP/android-arm64-emulator.log" >&2
+            echo "Android guest did not complete boot; collecting guest-side diagnostics before shutdown." >&2
+            {
+              echo "=== ADB device state ==="
+              timeout 15s /usr/bin/adb -s emulator-5554 get-state || true
+              echo "=== Boot properties ==="
+              timeout 20s /usr/bin/adb -s emulator-5554 shell getprop || true
+              echo "=== Selected init and boot properties ==="
+              timeout 15s /usr/bin/adb -s emulator-5554 shell 'getprop sys.boot_completed; getprop init.svc.bootanim; getprop init.svc.zygote; getprop ro.boot.bootreason; getprop ro.product.cpu.abi; cat /proc/uptime' || true
+              echo "=== Guest kernel ring buffer ==="
+              timeout 15s /usr/bin/adb -s emulator-5554 shell dmesg || true
+            } > "$RUNNER_TEMP/android-arm64-guest-diagnostics.log" 2>&1
+            timeout 30s /usr/bin/adb -s emulator-5554 logcat -b all -d -v threadtime \
+              > "$RUNNER_TEMP/android-arm64-guest-logcat.log" 2>&1 || true
+            echo "=== Guest diagnostics ===" >&2
+            tail -n 240 "$RUNNER_TEMP/android-arm64-guest-diagnostics.log" >&2
+            echo "=== Guest logcat (last 300 lines) ===" >&2
+            tail -n 300 "$RUNNER_TEMP/android-arm64-guest-logcat.log" >&2
+            echo "=== Emulator and kernel output (last 300 lines) ===" >&2
+            tail -n 300 "$RUNNER_TEMP/android-arm64-emulator.log" >&2
             exit 1
           fi
           guest_abi="$(timeout 10s /usr/bin/adb -s emulator-5554 shell getprop ro.product.cpu.abi | tr -d '\r')"
@@ -413,6 +430,8 @@ jobs:
             tools/yara-x-android-poc/Cargo.lock
             tools/yara-x-android-poc/target/sbom/**
             ${{ runner.temp }}/android-arm64-emulator.log
+            ${{ runner.temp }}/android-arm64-guest-diagnostics.log
+            ${{ runner.temp }}/android-arm64-guest-logcat.log
             ${{ runner.temp }}/yara-x-arm64-acceptance.log
             ${{ runner.temp }}/aegis-yara-x-android-arm64-manifest.json
           if-no-files-found: warn
