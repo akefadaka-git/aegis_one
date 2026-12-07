@@ -9,6 +9,7 @@ on:
     paths:
       - "tools/yara-x-android-poc/**"
       - ".github/workflows/yara-x-android-poc.yml"
+      - ".github/scripts/generate_rust_sbom.py"
   pull_request:
     branches: ["docs/a1-baseline-a2-reconciliation"]
     paths:
