@@ -49,8 +49,11 @@ jobs:
       - name: Install native ARM64 adb
         run: |
           sudo apt-get update
-          sudo apt-get install -y adb
+          sudo apt-get install -y adb libpcre2-16-0
           test "$(dpkg --print-architecture)" = "arm64"
+          # The ARM64 emulator launcher can fail at QEMU spawn when the
+          # host's 16-bit PCRE2 runtime is absent. Install and verify it here.
+          ldconfig -p | grep -F 'libpcre2-16.so.0'
           file /usr/bin/adb
           /usr/bin/adb version
           echo "/usr/bin" >> "$GITHUB_PATH"
@@ -224,7 +227,10 @@ jobs:
           set -euo pipefail
           SYSTEM_IMAGE="system-images;android-35;google_apis;arm64-v8a"
           EMULATOR="$ANDROID_HOME/emulator/emulator"
-          QEMU_ENGINE="$ANDROID_HOME/emulator/qemu/linux-aarch64/qemu-system-aarch64"
+          # -no-window must select the headless QEMU engine. Validate the
+          # exact child binary the launcher is expected to spawn, not only
+          # the windowed engine (which has a different dependency set).
+          QEMU_ENGINE="$ANDROID_HOME/emulator/qemu/linux-aarch64/qemu-system-aarch64-headless"
           export LD_LIBRARY_PATH="$ANDROID_EMULATOR_LIB_PATH${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           echo "Emulator library directories resolved: $(tr ':' '\\n' <<< "$ANDROID_EMULATOR_LIB_PATH" | wc -l)"
           test -x "$QEMU_ENGINE"
@@ -232,9 +238,11 @@ jobs:
           readelf -h "$QEMU_ENGINE" | grep -E 'Class:.*ELF64|Machine:.*AArch64'
           ldd "$QEMU_ENGINE" | tee "$RUNNER_TEMP/android-arm64-qemu-dependencies.log"
           if grep -q 'not found' "$RUNNER_TEMP/android-arm64-qemu-dependencies.log"; then
-            echo "ARM64 QEMU engine has unresolved host dependencies." >&2
+            echo "ARM64 headless QEMU engine has unresolved host dependencies." >&2
             exit 1
           fi
+          grep -F 'libpcre2-16.so.0' "$RUNNER_TEMP/android-arm64-qemu-dependencies.log" || true
+          echo "Verified headless QEMU child and its host shared-library dependencies."
           avdmanager create avd --name aegis-arm64 --package "$SYSTEM_IMAGE" --device pixel_6 --force
           timeout 30s /usr/bin/adb start-server
           # Hosted ARM64 runners have no KVM. Use TCG and software GLES.
