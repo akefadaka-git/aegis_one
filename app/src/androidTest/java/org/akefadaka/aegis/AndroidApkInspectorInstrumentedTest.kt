@@ -24,7 +24,7 @@ class AndroidApkInspectorInstrumentedTest {
         assertEquals(sha256(installedApk), result.apkSha256)
         assertTrue(result.signerSha256.isNotEmpty())
         assertEquals(
-            context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0,
+            (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0,
             result.debuggable
         )
     }
