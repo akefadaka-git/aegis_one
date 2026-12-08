@@ -165,6 +165,13 @@ class PolicyEvaluatorTest {
    approval=signedApproval.copy(approverId="admin-2"),approvalIdentity=crossTenant)))
  }
 
+ @Test fun approvalVerifierExceptionFailsClosed() {
+  val request=ActionRequest("sensitive",owner,OperatingMode.CONSUMER,scope,SecurityTier.P3)
+  val approved=context().copy(approval=approval(),approvalIdentity=approverIdentity(),approvalMembershipVersion=7)
+  val throwingEvaluator=PolicyEvaluator(ApprovalVerifier { throw Exception("signature provider unavailable") })
+  assertEquals(PolicyDecision.DENY,throwingEvaluator.evaluate(request,approved))
+ }
+
  @Test fun consentAndStalePolicyRemainDenyByDefault() {
   val request=ActionRequest("share",owner,OperatingMode.CONSUMER,scope,SecurityTier.P1,
    requiresConsent=true,purpose="share_diagnostics")

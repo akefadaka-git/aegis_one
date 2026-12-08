@@ -45,6 +45,7 @@ object LocalFileScanEngine {
         val buffer = ByteArray(8192)
         val singleByte = ByteArray(1)
 
+        try {
         while (true) {
             val count = input.read(buffer)
             if (count < 0) break
@@ -71,6 +72,10 @@ object LocalFileScanEngine {
             }
             signatureScanner.update(buffer, count)
         }
+        } finally {
+            buffer.fill(0)
+            singleByte.fill(0)
+        }
 
         val firstBytes = prefix.toByteArray()
         val extension = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
@@ -90,7 +95,13 @@ object LocalFileScanEngine {
         }
 
         val expected = expectedMagic(extension)
-        if (expected != null && !startsWith(firstBytes, expected.bytes)) {
+        val magicMismatch = try {
+            expected != null && !startsWith(firstBytes, expected.bytes)
+        } finally {
+            firstBytes.fill(0)
+            prefix.indices.forEach { prefix[it] = 0 }
+        }
+        if (magicMismatch && expected != null) {
             findings += "File extension does not match the expected " + expected.label + " file signature."
         }
 

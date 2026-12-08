@@ -14,6 +14,7 @@ on:
       - 'build.gradle.kts'
       - 'settings.gradle.kts'
       - '.github/workflows/aegis-apk.yml'
+      - '.github/scripts/**'
 
 permissions:
   contents: read
@@ -22,7 +23,7 @@ jobs:
   build-apk:
     name: Build and publish installable debug APK artifact
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout exact source
         uses: actions/checkout@v4
@@ -41,15 +42,17 @@ jobs:
       - name: Install pinned Android NDK and CMake
         uses: android-actions/setup-android@v4
         with:
-          packages: 'ndk;27.2.12479018 cmake;3.22.1'
+          packages: 'platform-tools build-tools;36.0.0 platforms;android-36 ndk;27.2.12479018 cmake;3.22.1'
 
       - name: Set up Gradle cache
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build and test
+      - name: Build and test with bounded Maven 429 retry
         run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           chmod +x ./gradlew
-          ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+          mkdir -p "$RUNNER_TEMP/gradle-ci-retry"
+          GRADLE_CI_LOG_DIR="$RUNNER_TEMP/gradle-ci-retry" bash .github/scripts/gradle-ci-retry.sh :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 
       - name: Verify and attest ARM64 native APK contents
         run: |
@@ -63,8 +66,10 @@ jobs:
           test -s "$rust_lib"
           test -s "$jni_lib"
           test "$(find "$RUNNER_TEMP/aegis-apk-inspect/lib" -mindepth 1 -maxdepth 1 -type d -printf '%f' | sort)" = "arm64-v8a"
-          readelf -h "$rust_lib" | grep -E 'Class:.*ELF64|Machine:.*AArch64'
-          readelf -h "$jni_lib" | grep -E 'Class:.*ELF64|Machine:.*AArch64'
+          for library in "$rust_lib" "$jni_lib"; do
+            readelf -h "$library" | grep -q 'Class:.*ELF64'
+            readelf -h "$library" | grep -q 'Machine:.*AArch64'
+          done
           readelf -d "$jni_lib" | grep -q 'libaegis_yara_poc.so'
           cd app/build/outputs/apk/debug
           sha256sum app-debug.apk > app-debug.apk.sha256
@@ -81,10 +86,23 @@ jobs:
             "rust_library_sha256": "$rust_sha",
             "jni_library": "libaegis_yara_jni.so",
             "jni_library_sha256": "$jni_sha",
-            "signed_rule_pack_verifier": "not_implemented_production_activation_disabled",
+            "signed_rule_pack_verifier": "implemented_parser_verifier_no_production_trust_root_or_activation",
             "verification": "apk_contents_and_elf_abi"
           }
           EOF
+
+      - name: Preserve build and test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aegis-one-apk-build-evidence-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/gradle-ci-retry/**
+            app/build/reports/**
+            app/build/test-results/**
+            app/build/outputs/apk/debug/aegis-yara-apk-manifest.json
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Upload directly downloadable APK
         uses: actions/upload-artifact@v4

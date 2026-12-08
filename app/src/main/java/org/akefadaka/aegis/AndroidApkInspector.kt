@@ -34,6 +34,7 @@ object AndroidApkInspector {
                 temporary.outputStream().use { output ->
                     val buffer = ByteArray(16 * 1024)
                     val singleByte = ByteArray(1)
+                    try {
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
@@ -51,6 +52,10 @@ object AndroidApkInspector {
                         require(copied <= MAX_APK_BYTES) { "APK exceeds the 100 MiB inspection limit." }
                         output.write(buffer, 0, count)
                         digest.update(buffer, 0, count)
+                    }
+                    } finally {
+                        buffer.fill(0)
+                        singleByte.fill(0)
                     }
                 }
             } ?: error("Android could not open the selected APK.")

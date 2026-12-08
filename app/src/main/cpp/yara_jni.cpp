@@ -4,6 +4,13 @@
 #include "aegis_yara_poc.h"
 
 static_assert(sizeof(bool) == 1, "Rust bool ABI requires a one-byte C++ bool");
+static_assert(sizeof(void*) <= sizeof(jlong), "JNI handle storage is too small for native pointers");
+static_assert(AEGIS_YARA_OK == 0, "YARA-X success status changed");
+static_assert(AEGIS_YARA_ERR_INVALID_ARGUMENT == -1, "YARA-X invalid-argument status changed");
+static_assert(AEGIS_YARA_ERR_TIMEOUT == -2, "YARA-X timeout status changed");
+static_assert(AEGIS_YARA_ERR_ENGINE == -3, "YARA-X compile/engine status changed");
+static_assert(AEGIS_YARA_ERR_INVALID_HANDLE == -4, "YARA-X invalid-handle status changed");
+static_assert(AEGIS_YARA_ERR_INTERNAL == -5, "YARA-X internal status changed");
 
 extern "C" {
 

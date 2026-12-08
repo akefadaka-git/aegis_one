@@ -75,6 +75,48 @@ class SecurityBotEngineTest {
         assertNull(invalidSignature.receipt)
     }
 
+    @Test fun botExceptionsAndSpoofedFindingIdentitiesEscalate() {
+        val throwing = object : DeterministicSecurityBot {
+            override val id = "broken-bot"
+            override fun inspect(snapshot: SecurityTelemetrySnapshot): List<SecurityBotFinding> {
+                throw Exception("bot unavailable")
+            }
+        }
+        val spoofing = object : DeterministicSecurityBot {
+            override val id = "trusted-bot"
+            override fun inspect(snapshot: SecurityTelemetrySnapshot) = listOf(
+                SecurityBotFinding("other-bot", SecurityFindingCode.POLICY_STALE,
+                    SecurityBotSeverity.LOW, SecurityBotRecommendation.ALLOW)
+            )
+        }
+        val failed = SecurityBotEngine(listOf(throwing)).assess(SecurityTelemetrySnapshot())
+        val spoofed = SecurityBotEngine(listOf(spoofing)).assess(SecurityTelemetrySnapshot())
+        assertEquals(SecurityBotRecommendation.ESCALATE, failed.recommendation)
+        assertEquals(SecurityFindingCode.BOT_EXECUTION_FAILED, failed.findings.single().code)
+        assertEquals(SecurityBotRecommendation.ESCALATE, spoofed.recommendation)
+        assertEquals(SecurityFindingCode.BOT_EXECUTION_FAILED, spoofed.findings.single().code)
+    }
+
+    @Test fun checkedIrokaTransportAndVerifierExceptionsFailClosed() {
+        val request = IrokaSecurityAssessmentRequest("req-checked", "0123456789abcdef0123456789abcdef",
+            "c".repeat(64), "policy-v3", emptyList())
+        val transportFailure = IrokaSecurityBridge(
+            IrokaSecurityTransport { throw Exception("network unavailable") },
+            IrokaReceiptVerifier { _, _, _ -> true }
+        ).requestAssessment(request, 100)
+        assertEquals(IrokaGovernanceDecision.ESCALATE, transportFailure.decision)
+        assertEquals("IROKA_UNAVAILABLE", transportFailure.reasonCode)
+
+        val receipt = IrokaGovernanceReceipt(1, "req-checked", request.nonce, request.deviceRef,
+            request.policyVersion, IrokaGovernanceDecision.ALLOW, 90, 120, "key-3", ByteArray(64))
+        val verifierFailure = IrokaSecurityBridge(
+            IrokaSecurityTransport { receipt },
+            IrokaReceiptVerifier { _, _, _ -> throw Exception("crypto provider unavailable") }
+        ).requestAssessment(request, 100)
+        assertEquals(IrokaGovernanceDecision.ESCALATE, verifierFailure.decision)
+        assertEquals("IROKA_RECEIPT_INVALID", verifierFailure.reasonCode)
+    }
+
     @Test fun eachSecuritySignalHasStableFindingAndAuthenticationBurstThreshold() {
         val engine = SecurityBotEngine()
         assertEquals(

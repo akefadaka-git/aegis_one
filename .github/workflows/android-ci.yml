@@ -59,7 +59,7 @@ jobs:
       - name: Install pinned Android NDK and CMake
         uses: android-actions/setup-android@v4
         with:
-          packages: 'ndk;27.2.12479018 cmake;3.22.1'
+          packages: 'platform-tools build-tools;36.0.0 platforms;android-36 ndk;27.2.12479018 cmake;3.22.1'
       - name: Install pinned Gitleaks
         run: |
           curl -fsSL https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_linux_x64.tar.gz -o /tmp/gitleaks.tar.gz
@@ -85,8 +85,10 @@ jobs:
           test -s "$rust_lib"
           test -s "$jni_lib"
           test "$(find "$RUNNER_TEMP/aegis-apk-inspect/lib" -mindepth 1 -maxdepth 1 -type d -printf '%f' | sort)" = "arm64-v8a"
-          readelf -h "$rust_lib" | grep -E 'Class:.*ELF64|Machine:.*AArch64'
-          readelf -h "$jni_lib" | grep -E 'Class:.*ELF64|Machine:.*AArch64'
+          for library in "$rust_lib" "$jni_lib"; do
+            readelf -h "$library" | grep -q 'Class:.*ELF64'
+            readelf -h "$library" | grep -q 'Machine:.*AArch64'
+          done
           readelf -d "$jni_lib" | grep -q 'libaegis_yara_poc.so'
           apk_sha="$(sha256sum "$apk" | cut -d' ' -f1)"
           test_apk_sha="$(sha256sum "$test_apk" | cut -d' ' -f1)"
@@ -104,7 +106,7 @@ jobs:
             "rust_library_sha256": "$rust_sha",
             "jni_library": "libaegis_yara_jni.so",
             "jni_library_sha256": "$jni_sha",
-            "signed_rule_pack_verifier": "not_implemented_production_activation_disabled",
+            "signed_rule_pack_verifier": "implemented_parser_verifier_no_production_trust_root_or_activation",
             "instrumentation_suite": "YaraXMalwareEngineInstrumentedTest"
           }
           EOF
@@ -302,5 +304,6 @@ jobs:
           name: aegis-one-arm64-instrumentation-evidence-${{ github.sha }}
           path: |
             artifacts/android-instrumentation/**
+            artifacts/apks/**
             ${{ runner.temp }}/gradle-ci-retry/**
           if-no-files-found: warn

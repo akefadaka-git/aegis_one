@@ -79,8 +79,13 @@ class PolicyEvaluator(
     approval.issuedAtEpochMillis>c.nowEpochMillis ||
     approval.expiresAtEpochMillis<=c.nowEpochMillis ||
     approval.approvalId in c.usedApprovalIds ||
-    approval.nonce in c.usedApprovalNonces ||
-    !approvalVerifier.verify(approval)) return PolicyDecision.DENY
+    approval.nonce in c.usedApprovalNonces) return PolicyDecision.DENY
+   val signatureValid = try {
+    approvalVerifier.verify(approval)
+   } catch (_: Exception) {
+    false
+   }
+   if (!signatureValid) return PolicyDecision.DENY
   }
   return PolicyDecision.ALLOW
  }

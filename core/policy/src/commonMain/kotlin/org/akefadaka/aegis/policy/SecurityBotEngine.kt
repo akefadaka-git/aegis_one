@@ -108,17 +108,35 @@ private class RuntimeAnomalyBot : DeterministicSecurityBot {
 
 /** Fixed roster and stable ordering make identical snapshots produce identical assessment. */
 class SecurityBotEngine(
-    private val bots: List<DeterministicSecurityBot> = listOf(
+    bots: List<DeterministicSecurityBot> = listOf(
         IntegritySecurityBot(), ThreatIntelligenceBot(), PolicyDriftBot(), RuntimeAnomalyBot()
     )
 ) {
+    private data class RegisteredBot(val id: String, val bot: DeterministicSecurityBot)
+    private val roster = bots.map { RegisteredBot(it.id, it) }
+
     init {
-        require(bots.map { it.id }.distinct().size == bots.size)
-        require(bots.all { it.id.isNotBlank() })
+        require(roster.map { it.id }.distinct().size == roster.size)
+        require(roster.all { it.id.matches(Regex("[a-z][a-z0-9-]{1,63}")) })
     }
 
     fun assess(snapshot: SecurityTelemetrySnapshot): SecurityBotAssessment {
-        val findings = bots.flatMap { it.inspect(snapshot) }.sortedWith(
+        val findings = roster.flatMap { registered ->
+            try {
+                registered.bot.inspect(snapshot).also { output ->
+                    require(output.all { it.botId == registered.id }) {
+                        "Security bot emitted a finding under another bot identity."
+                    }
+                }
+            } catch (_: Exception) {
+                listOf(SecurityBotFinding(
+                    registered.id,
+                    SecurityFindingCode.BOT_EXECUTION_FAILED,
+                    SecurityBotSeverity.CRITICAL,
+                    SecurityBotRecommendation.ESCALATE
+                ))
+            }
+        }.sortedWith(
             compareByDescending<SecurityBotFinding> { it.severity.ordinal }
                 .thenBy { it.botId }
                 .thenBy { it.code.name }
@@ -211,7 +229,7 @@ class IrokaSecurityBridge(
         if (nowEpochSeconds < 0) return IrokaBridgeResult(IrokaGovernanceDecision.ESCALATE, reasonCode = "INVALID_CLOCK")
         val receipt = try {
             transport.requestGovernanceAssessment(request)
-        } catch (_: RuntimeException) {
+        } catch (_: Exception) {
             null
         } ?: return IrokaBridgeResult(IrokaGovernanceDecision.ESCALATE, reasonCode = "IROKA_UNAVAILABLE")
         val bindingAndTimeValid = receipt.schemaVersion == request.schemaVersion &&
@@ -223,7 +241,7 @@ class IrokaSecurityBridge(
             nowEpochSeconds < receipt.expiresAtEpochSeconds
         val signatureValid = if (bindingAndTimeValid) {
             try { verifier.verify(request, receipt, nowEpochSeconds) }
-            catch (_: RuntimeException) { false }
+            catch (_: Exception) { false }
         } else false
         if (!signatureValid) {
             return IrokaBridgeResult(IrokaGovernanceDecision.ESCALATE, reasonCode = "IROKA_RECEIPT_INVALID")

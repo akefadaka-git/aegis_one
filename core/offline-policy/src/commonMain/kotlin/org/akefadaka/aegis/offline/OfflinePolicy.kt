@@ -16,6 +16,7 @@ enum class PolicyState {
     REJECTED_ROLLBACK,
     REJECTED_VERSION_CONFLICT,
     REJECTED_CONCURRENT_UPDATE,
+    REJECTED_STORAGE_UNAVAILABLE,
     REJECTED_CLOCK,
     REJECTED_SCOPE,
     REJECTED_TIER
@@ -131,14 +132,25 @@ class OfflinePolicyValidator(
             return PolicyCheck(PolicyState.EXPIRED)
         }
 
-        if (!issuerTrust.isTrusted(policy.issuerId, policy.scope)) {
-            return PolicyCheck(PolicyState.REJECTED_ISSUER)
+        val trustedIssuer = try {
+            issuerTrust.isTrusted(policy.issuerId, policy.scope)
+        } catch (_: Exception) {
+            false
         }
-        if (!verifier.verify(policy)) {
-            return PolicyCheck(PolicyState.REJECTED_SIGNATURE)
-        }
+        if (!trustedIssuer) return PolicyCheck(PolicyState.REJECTED_ISSUER)
 
-        val observed = versionStore.read(policy.scope)
+        val signatureValid = try {
+            verifier.verify(policy)
+        } catch (_: Exception) {
+            false
+        }
+        if (!signatureValid) return PolicyCheck(PolicyState.REJECTED_SIGNATURE)
+
+        val observed = try {
+            versionStore.read(policy.scope)
+        } catch (_: Exception) {
+            return PolicyCheck(PolicyState.REJECTED_STORAGE_UNAVAILABLE)
+        }
         if (observed != null) {
             if (policy.version < observed.version ||
                 (policy.version == observed.version && policy.issuedAtEpochMillis < observed.issuedAtEpochMillis)
@@ -166,7 +178,12 @@ class OfflinePolicyValidator(
             issuedAtEpochMillis = policy.issuedAtEpochMillis,
             contentDigest = policy.contentDigest
         )
-        return if (versionStore.compareAndSet(policy.scope, observed, replacement)) {
+        val persisted = try {
+            versionStore.compareAndSet(policy.scope, observed, replacement)
+        } catch (_: Exception) {
+            return PolicyCheck(PolicyState.REJECTED_STORAGE_UNAVAILABLE)
+        }
+        return if (persisted) {
             PolicyCheck(PolicyState.ACCEPTED, effectiveUntil)
         } else {
             PolicyCheck(PolicyState.REJECTED_CONCURRENT_UPDATE)

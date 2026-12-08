@@ -12,14 +12,20 @@ class OfflinePolicyTest {
     private class TestVersionStore : PolicyVersionStore {
         private val records = mutableMapOf<String, PolicyVersionRecord>()
         var rejectNextWrite = false
+        var failOnRead = false
+        var failOnWrite = false
 
-        override fun read(scope: String): PolicyVersionRecord? = records[scope]
+        override fun read(scope: String): PolicyVersionRecord? {
+            if (failOnRead) throw Exception("version store read failed")
+            return records[scope]
+        }
 
         override fun compareAndSet(
             scope: String,
             expected: PolicyVersionRecord?,
             replacement: PolicyVersionRecord
         ): Boolean {
+            if (failOnWrite) throw Exception("version store write failed")
             if (rejectNextWrite) {
                 rejectNextWrite = false
                 return false
@@ -163,6 +169,22 @@ class OfflinePolicyTest {
 
         assertEquals(PolicyState.REJECTED_CONCURRENT_UPDATE, result.state)
         assertFalse(result.isAccepted)
+        assertNull(store.read("device"))
+    }
+
+    @Test fun storageExceptionsFailClosedWithoutAdvancingPolicyVersion() {
+        store.failOnRead = true
+        assertEquals(
+            PolicyState.REJECTED_STORAGE_UNAVAILABLE,
+            validator.validate(policy(), 2_000, TimeConfidence.TRUSTED, "device").state
+        )
+        store.failOnRead = false
+        store.failOnWrite = true
+        assertEquals(
+            PolicyState.REJECTED_STORAGE_UNAVAILABLE,
+            validator.validate(policy(), 2_000, TimeConfidence.TRUSTED, "device").state
+        )
+        store.failOnWrite = false
         assertNull(store.read("device"))
     }
 

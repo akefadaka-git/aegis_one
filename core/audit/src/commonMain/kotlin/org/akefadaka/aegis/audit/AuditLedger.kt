@@ -131,7 +131,7 @@ class AuditLedger(private val storage: ProtectedAuditStorage) {
 
         val rows = try {
             storage.readSnapshot()
-        } catch (_: RuntimeException) {
+        } catch (_: Exception) {
             return AuditAppendResult(AuditFailureState.STORAGE_UNAVAILABLE)
         }
 
@@ -161,7 +161,7 @@ class AuditLedger(private val storage: ProtectedAuditStorage) {
             } else {
                 AuditAppendResult(AuditFailureState.APPEND_CONFLICT)
             }
-        } catch (_: RuntimeException) {
+        } catch (_: Exception) {
             AuditAppendResult(AuditFailureState.STORAGE_UNAVAILABLE)
         }
     }
@@ -169,7 +169,7 @@ class AuditLedger(private val storage: ProtectedAuditStorage) {
     fun verify(): AuditVerification {
         val rows = try {
             storage.readSnapshot()
-        } catch (_: RuntimeException) {
+        } catch (_: Exception) {
             return AuditVerification(AuditFailureState.STORAGE_UNAVAILABLE, 0)
         }
 

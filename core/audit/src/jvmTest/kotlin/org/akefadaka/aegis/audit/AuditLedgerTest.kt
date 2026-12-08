@@ -230,4 +230,23 @@ class AuditLedgerTest {
         val input = "policy decision denied: POLICY_STALE; capability unavailable"
         assertEquals(input, AuditSecretRedactor.redact(input))
     }
+    @Test
+    fun checkedStorageExceptionsFailClosedForReadAndAppend() {
+        val readFailure = object : ProtectedAuditStorage {
+            override fun readSnapshot(): List<ChainedAuditRecord> =
+                throw java.io.IOException("disk unavailable")
+            override fun appendIfSequence(expectedLastSequence: Long, record: ChainedAuditRecord): Boolean = false
+        }
+        val readLedger = AuditLedger(readFailure)
+        assertEquals(AuditFailureState.STORAGE_UNAVAILABLE, readLedger.verify().state)
+        assertEquals(AuditFailureState.STORAGE_UNAVAILABLE, readLedger.append(event()).state)
+
+        val appendFailure = object : ProtectedAuditStorage {
+            override fun readSnapshot(): List<ChainedAuditRecord> = emptyList()
+            override fun appendIfSequence(expectedLastSequence: Long, record: ChainedAuditRecord): Boolean =
+                throw java.io.IOException("commit failed")
+        }
+        assertEquals(AuditFailureState.STORAGE_UNAVAILABLE, AuditLedger(appendFailure).append(event()).state)
+    }
+
 }
