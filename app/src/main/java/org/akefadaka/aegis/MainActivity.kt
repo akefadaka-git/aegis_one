@@ -330,6 +330,11 @@ class MainActivity : Activity() {
                         runCatching { AndroidApkInspector.inspect(this@MainActivity, uri) }
                             .onSuccess { apk ->
                                 appendLine("Package: " + apk.packageName)
+                                appendLine("APK bytes copied: " + apk.fileSizeBytes)
+                                appendLine("APK SHA-256: " + apk.apkSha256)
+                                val sameBytes = apk.apkSha256 == result.sha256
+                                appendLine("APK bytes match the initial file scan: " + if (sameBytes) "YES" else "NO — treat APK metadata as a separate read")
+                                if (!sameBytes) appendLine("WARNING: the document provider returned different bytes on the second read; the APK metadata is not bound to the initial scan hash.")
                                 appendLine("Version: " + apk.versionName + " (" + apk.versionCode + ")")
                                 appendLine("Target SDK: " + (apk.targetSdk ?: "UNKNOWN"))
                                 appendLine("Minimum SDK: " + (apk.minSdk ?: "UNKNOWN"))

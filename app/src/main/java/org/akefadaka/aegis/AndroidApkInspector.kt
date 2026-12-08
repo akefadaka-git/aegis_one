@@ -15,6 +15,8 @@ data class ApkInspection(
     val versionCode: Long,
     val requestedPermissions: List<String>,
     val signerSha256: List<String>,
+    val apkSha256: String,
+    val fileSizeBytes: Long,
     val debuggable: Boolean,
     val minSdk: Int?,
     val targetSdk: Int?
@@ -27,15 +29,28 @@ object AndroidApkInspector {
         val temporary = File.createTempFile("aegis-apk-", ".apk", context.cacheDir)
         return try {
             var copied = 0L
+            val digest = MessageDigest.getInstance("SHA-256")
             context.contentResolver.openInputStream(uri)?.use { input ->
                 temporary.outputStream().use { output ->
                     val buffer = ByteArray(16 * 1024)
+                    val singleByte = ByteArray(1)
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
-                        copied += count
+                        if (count == 0) {
+                            val single = input.read()
+                            if (single < 0) break
+                            copied += 1L
+                            require(copied <= MAX_APK_BYTES) { "APK exceeds the 100 MiB inspection limit." }
+                            singleByte[0] = single.toByte()
+                            output.write(singleByte)
+                            digest.update(singleByte)
+                            continue
+                        }
+                        copied += count.toLong()
                         require(copied <= MAX_APK_BYTES) { "APK exceeds the 100 MiB inspection limit." }
                         output.write(buffer, 0, count)
+                        digest.update(buffer, 0, count)
                     }
                 }
             } ?: error("Android could not open the selected APK.")
@@ -84,6 +99,8 @@ object AndroidApkInspector {
                 versionCode = versionCode,
                 requestedPermissions = info.requestedPermissions.orEmpty().distinct().sorted(),
                 signerSha256 = fingerprints,
+                apkSha256 = digest.digest().joinToString("") { "%02x".format(it) },
+                fileSizeBytes = copied,
                 debuggable = debuggable,
                 minSdk = appInfo?.minSdkVersion,
                 targetSdk = appInfo?.targetSdkVersion
