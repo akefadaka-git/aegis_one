@@ -114,3 +114,16 @@ The opaque rule bodies are carried separately from the UTF-8 provenance catalog 
 The detached signature now binds both the canonical catalog digest and the SHA-256 digest of the complete body-container bytes, in addition to the existing envelope fields. Verification authenticates the signature before parsing the catalog/container and only accepts after every body digest matches. Thus changing a body or its framing invalidates the signature; a signed but internally mismatched catalog/body pair is also rejected.
 
 This is a format/parser contract only. It does not define a publisher, transport, update channel, signing-key custodian, trust-root rotation, scanner engine, or activation process. No rule body is compiled or executed.
+
+
+## 11.1 A3.26.1 canonical signed-pack transport envelope
+
+The outer transport framing is `AEGIS-PACK/1\n`, followed by fixed-order, big-endian fields:
+
+1. `schemaVersion` int32; `databaseVersion`, `issuedAtEpochSeconds`, and `expiresAtEpochSeconds` int64.
+2. `minimumEngineVersion`, `keyId`, and lowercase `payloadSha256`, each encoded as uint16 byte length followed by printable ASCII bytes.
+3. `ruleCount` int32.
+4. Payload uint32/int32 positive length followed by exact catalog bytes; signature positive length followed by detached ECDSA signature bytes; rule-body-container positive length followed by exact `AEGIS-BODIES/1` bytes.
+5. End-of-input immediately after the final body-container byte. Trailing data, truncated fields, non-ASCII manifest strings, invalid lengths and non-canonical re-encoding are rejected.
+
+The parser bounds the catalog to the configured verifier payload limit (default 16 MiB, hard maximum 64 MiB), signature to 16 KiB, rule bodies to the existing 64 MiB container limit, and rule count to 100,000. The envelope framing itself is not a trust decision. The verifier checks the payload digest, pinned-key signature over the canonical manifest fields and body-container digest, validity window, monotonic database version, engine compatibility, catalog provenance and every body digest. Parsing and verification do not download, activate, compile or execute rules and do not establish a production trust root.

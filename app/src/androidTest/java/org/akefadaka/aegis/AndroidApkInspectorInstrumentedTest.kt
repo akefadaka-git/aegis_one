@@ -4,7 +4,7 @@ import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,7 +23,10 @@ class AndroidApkInspectorInstrumentedTest {
         assertEquals(installedApk.length(), result.fileSizeBytes)
         assertEquals(sha256(installedApk), result.apkSha256)
         assertTrue(result.signerSha256.isNotEmpty())
-        assertFalse(result.debuggable)
+        assertEquals(
+            context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0,
+            result.debuggable
+        )
     }
 
     private fun sha256(file: File): String {
