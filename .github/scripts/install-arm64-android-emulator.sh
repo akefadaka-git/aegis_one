@@ -36,7 +36,7 @@ sed -i -e 's|path="[^"]*"|path="emulator"|' \
        "$ANDROID_HOME/emulator/package.xml"
 grep -q 'path="emulator"' "$ANDROID_HOME/emulator/package.xml"
 
-lib_path="$(find "$ANDROID_HOME/emulator" -type f \\( -name '*.so' -o -name '*.so.*' \\) -printf '%h\\n' | sort -u | paste -sd: -)"
+lib_path="$(find "$ANDROID_HOME/emulator" -type f \( -name '*.so' -o -name '*.so.*' \) -printf '%h\n' | sort -u | paste -sd: -)"
 test -n "$lib_path"
 echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
 echo "/usr/bin" >> "$GITHUB_PATH"

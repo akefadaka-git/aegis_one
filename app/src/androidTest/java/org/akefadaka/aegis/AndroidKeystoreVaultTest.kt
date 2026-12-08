@@ -11,7 +11,7 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class AndroidKeystoreVaultTest {
-    private val vault = AndroidKeystoreVault()
+    private val vault = AndroidKeystoreVault("00000000000000000000000000000000")
 
     @Test fun localRoundTripAndIndependentRecoveryWrap() {
         val created = vault.create()
@@ -105,6 +105,21 @@ class AndroidKeystoreVaultTest {
             assertArrayEquals(clear, installation.decryptPayload(secondRecovery, recordId, sealed))
         } finally {
             installation.deleteLocalCustody(created.vaultId)
+            clear.fill(0)
+        }
+    }
+
+    @Test fun missingLocalCustodyDoesNotSilentlyCreateAReplacementKey() {
+        val created = vault.create()
+        val clear = "missing custody fixture".toByteArray()
+        try {
+            val sealed = vault.encryptPayload(created.envelope, clear)
+            vault.deleteLocalCustody(created.vaultId)
+            assertThrows(Exception::class.java) {
+                vault.decryptPayload(created.envelope, sealed)
+            }
+        } finally {
+            vault.deleteLocalCustody(created.vaultId)
             clear.fill(0)
         }
     }

@@ -8,6 +8,7 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.RandomAccessFile
 import java.security.SecureRandom
 
 /**
@@ -29,6 +30,7 @@ class AndroidVaultStore(
 
     init {
         check(root.exists() || root.mkdirs()) { "Unable to initialize private vault storage" }
+        check(root.isDirectory) { "Private vault storage path is not a directory" }
     }
 
     /** Creates a locked-down encrypted vault and durably stores its empty envelope. */
@@ -37,7 +39,7 @@ class AndroidVaultStore(
         val created = engine.create()
         try {
             val file = vaultFile(created.vaultId)
-            check(!file.baseFile.exists()) { "Vault already exists" }
+            check(!vaultExists(file)) { "Vault already exists" }
             writeAtomic(file, encode(State(created.envelope, linkedMapOf())))
             return Created(created.vaultId, created.recoveryCode)
         } catch (failure: Throwable) {
@@ -93,7 +95,7 @@ class AndroidVaultStore(
         val imported = decode(packageBytes)
         val vaultId = envelopeVaultId(imported.envelope)
         val destination = vaultFile(vaultId)
-        require(!destination.baseFile.exists() || replaceExisting) {
+        require(!vaultExists(destination) || replaceExisting) {
             "Replacing an existing vault requires explicit confirmation"
         }
         // Recovery authenticates all ciphertext before creating a receiving-device key.
@@ -223,34 +225,50 @@ class AndroidVaultStore(
 
     private fun vaultFile(vaultId: String) = AtomicFile(File(root, "$vaultId.vault"))
 
+    /**
+     * AtomicFile may have a recoverable backup after an interrupted write.
+     * openRead() restores it before the existence decision, avoiding accidental
+     * replacement of a vault whose base file is temporarily absent.
+     */
+    private fun vaultExists(file: AtomicFile): Boolean = try {
+        file.openRead().use { true }
+    } catch (_: FileNotFoundException) {
+        false
+    }
+
     private fun requireOpaqueId(value: String, kind: String) {
         require(value.matches(Regex("[a-f0-9]{64}"))) { "Invalid opaque $kind identifier" }
     }
 
     private fun installationNamespace(context: Context): String {
-        val file = AtomicFile(File(context.noBackupFilesDir, "aegis-vault-installation.id"))
-        val existing = try {
-            file.openRead().bufferedReader(Charsets.US_ASCII).use { it.readText() }
-        } catch (_: FileNotFoundException) {
-            null
+        val lockFile = File(context.noBackupFilesDir, "aegis-vault-installation.lock")
+        return RandomAccessFile(lockFile, "rw").use { lock ->
+            lock.channel.lock().use {
+                val file = AtomicFile(File(context.noBackupFilesDir, "aegis-vault-installation.id"))
+                val existing = try {
+                    file.openRead().bufferedReader(Charsets.US_ASCII).use { it.readText() }
+                } catch (_: FileNotFoundException) {
+                    null
+                }
+                if (existing != null) {
+                    require(existing.matches(Regex("[a-f0-9]{32}"))) { "Invalid installation custody identifier" }
+                    return@use existing
+                }
+                val bytes = ByteArray(16).also(SecureRandom()::nextBytes)
+                val generated = bytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                bytes.fill(0)
+                val output = file.startWrite()
+                try {
+                    output.write(generated.toByteArray(Charsets.US_ASCII))
+                    output.fd.sync()
+                    file.finishWrite(output)
+                } catch (failure: Throwable) {
+                    file.failWrite(output)
+                    throw failure
+                }
+                generated
+            }
         }
-        if (existing != null) {
-            require(existing.matches(Regex("[a-f0-9]{32}"))) { "Invalid installation custody identifier" }
-            return existing
-        }
-        val bytes = ByteArray(16).also(SecureRandom()::nextBytes)
-        val generated = bytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
-        bytes.fill(0)
-        val output = file.startWrite()
-        try {
-            output.write(generated.toByteArray(Charsets.US_ASCII))
-            output.fd.sync()
-            file.finishWrite(output)
-        } catch (failure: Throwable) {
-            file.failWrite(output)
-            throw failure
-        }
-        return generated
     }
 
     private companion object {

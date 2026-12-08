@@ -13,16 +13,13 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
-import org.bouncycastle.crypto.digests.SHA256Digest
-import org.bouncycastle.crypto.generators.HKDFBytesGenerator
-import org.bouncycastle.crypto.params.HKDFParameters
 
 /**
  * Android-only cryptographic core. The installation namespace isolates local
  * Keystore aliases between installations; it is an opaque, non-secret ID.
  */
 class AndroidKeystoreVault(
-    private val installationNamespace: String = DEFAULT_TEST_NAMESPACE
+    private val installationNamespace: String
 ) {
     init {
         require(installationNamespace.matches(Regex("[a-f0-9]{32}"))) {
@@ -62,6 +59,7 @@ class AndroidKeystoreVault(
     /** Encrypts one record. Record IDs are opaque 256-bit lowercase hex values. */
     fun encryptPayload(envelopeBytes: ByteArray, recordId: String, plaintext: ByteArray): ByteArray {
         requireRecordId(recordId)
+        require(plaintext.size <= MAX_PAYLOAD_BYTES) { "Vault payload exceeds the 16 MiB limit" }
         val envelope = Envelope.decode(envelopeBytes)
         val dek = unwrapDeviceDek(envelope)
         return try {
@@ -72,7 +70,9 @@ class AndroidKeystoreVault(
 
     fun decryptPayload(envelopeBytes: ByteArray, recordId: String, ciphertext: ByteArray): ByteArray {
         requireRecordId(recordId)
-        require(ciphertext.size >= NONCE_BYTES + TAG_BYTES) { "Ciphertext is truncated" }
+        require(ciphertext.size in (NONCE_BYTES + TAG_BYTES)..(MAX_PAYLOAD_BYTES + NONCE_BYTES + TAG_BYTES)) {
+            "Ciphertext size is outside the supported payload bounds"
+        }
         val envelope = Envelope.decode(envelopeBytes)
         val dek = unwrapDeviceDek(envelope)
         return try {
@@ -97,6 +97,15 @@ class AndroidKeystoreVault(
         recoveryCode: String,
         encryptedRecords: Map<String, ByteArray> = emptyMap()
     ): ByteArray {
+        require(encryptedRecords.size <= MAX_RECORDS) { "Too many encrypted records" }
+        var totalRecordBytes = 0L
+        encryptedRecords.values.forEach { record ->
+            require(record.size in (NONCE_BYTES + TAG_BYTES)..(MAX_PAYLOAD_BYTES + NONCE_BYTES + TAG_BYTES)) {
+                "Encrypted record size is outside the supported bounds"
+            }
+            totalRecordBytes += record.size.toLong()
+            require(totalRecordBytes <= MAX_IMPORT_RECORD_BYTES) { "Encrypted record set exceeds the import limit" }
+        }
         val envelope = Envelope.decode(envelopeBytes)
         val recoveryBytes = try {
             android.util.Base64.decode(recoveryCode, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP)
@@ -155,8 +164,19 @@ class AndroidKeystoreVault(
     }
 
     private fun unwrapDeviceDek(e: Envelope): ByteArray =
-        decrypt(getOrCreateDeviceKey(e.id, e.deviceKeyId), e.deviceNonce, e.deviceWrappedDek,
+        decrypt(loadExistingDeviceKey(e.id, e.deviceKeyId), e.deviceNonce, e.deviceWrappedDek,
             aad(e.id, "device-wrap", e.deviceKeyId.toHex()))
+
+    /**
+     * Decryption must never recreate a missing alias: a newly generated key cannot
+     * unwrap the old DEK and would conceal the real custody-loss condition.
+     */
+    private fun loadExistingDeviceKey(id: String, deviceKeyId: ByteArray): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val keyAlias = alias(id, deviceKeyId)
+        return (store.getKey(keyAlias, null) as? SecretKey)
+            ?: throw java.security.KeyStoreException("Local vault custody key is missing; recovery is required")
+    }
 
     private fun getOrCreateDeviceKey(id: String, deviceKeyId: ByteArray): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -245,7 +265,9 @@ class AndroidKeystoreVault(
         private const val WRAPPED_DEK_BYTES = 48
         private const val MIN_ENVELOPE_BYTES = 8 + 4 + 64 + 16 + 12 + 12 + 4 + 48 + 12 + 4 + 48
         private const val MAX_ENVELOPE_BYTES = MIN_ENVELOPE_BYTES
-        private const val DEFAULT_TEST_NAMESPACE = "00000000000000000000000000000000"
+        private const val MAX_PAYLOAD_BYTES = 16 * 1024 * 1024
+        private const val MAX_RECORDS = 4096
+        private const val MAX_IMPORT_RECORD_BYTES = 64L * 1024L * 1024L
         private const val DEFAULT_RECORD_ID = "0000000000000000000000000000000000000000000000000000000000000000"
     }
 }

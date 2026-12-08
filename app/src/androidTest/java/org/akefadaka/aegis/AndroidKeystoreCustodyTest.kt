@@ -27,7 +27,7 @@ import javax.crypto.spec.GCMParameterSpec
  *
  * Uses one ephemeral AES key per test, synthetic in-memory bytes only, and
  * deletes the alias in finally. This does not exercise or modify core/vault.
- * CI executes this suite on a native Apple Silicon API 35 ARM64 guest.
+ * CI executes this suite on a native Linux ARM64 API 35 guest using the checksum-pinned TCG emulator.
  * CI also verifies the exact-SHA APK pair before installation and preserves the test report.
  */
 @RunWith(AndroidJUnit4::class)
