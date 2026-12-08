@@ -52,6 +52,7 @@ add_custom_command(
     DEPENDS
         "${RUST_CRATE}/Cargo.toml"
         "${RUST_CRATE}/Cargo.lock"
+        "${RUST_CRATE}/include/aegis_yara_poc.h"
         "${RUST_CRATE}/src/lib.rs"
     WORKING_DIRECTORY "${RUST_CRATE}"
     COMMENT "Building locked YARA-X Rust engine for Android arm64-v8a"
@@ -68,6 +69,7 @@ set_target_properties(aegis_yara_poc PROPERTIES
 add_dependencies(aegis_yara_poc aegis_yara_rust_build)
 
 add_library(aegis_yara_jni SHARED yara_jni.cpp)
+target_include_directories(aegis_yara_jni PRIVATE "${RUST_CRATE}/include")
 add_dependencies(aegis_yara_jni aegis_yara_rust_build)
 target_compile_features(aegis_yara_jni PRIVATE cxx_std_17)
 target_link_libraries(aegis_yara_jni PRIVATE aegis_yara_poc log)
