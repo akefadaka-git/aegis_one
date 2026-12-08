@@ -50,3 +50,8 @@ These require a separate cryptographic design gate and per-platform implementati
 ## 6. Acceptance boundary and next gate
 
 A3.08 is **ACCEPTED — BOUNDED SCAFFOLD ONLY**. Acceptance proves the shared scaffold compiles and its declared tests pass on the configured targets; it does not prove cryptographic custody, durable storage, recovery, backup, biometric enforcement, device integration, or production security. Those remain separate design and implementation gates. No merge, release, deployment, production mutation, key generation, or handset interaction occurred.
+
+
+## 7. Source reconciliation addendum — 2026-12-08
+
+A later source audit found Android-specific implementations in `core/vault/src/androidMain` (`AndroidKeystoreVault.kt` and `AndroidVaultStore.kt`) and corresponding instrumentation tests. These files implement AES-GCM/Android-Keystore operations and therefore exceed the bounded, non-operational scaffold described above. They are not evidence of an accepted vault implementation: the accepted owner decision explicitly keeps real vault operations and cryptographic dependency integration unauthorized until the libsodium provenance, cross-platform vectors, and physical-device custody gates are closed. The application UI remains feature-gated; no production vault activation is approved. Treat the Android implementation as an unapproved, dormant prototype: do not extend, invoke for real user data, or treat it as production-ready. Any removal or replacement must be reconciled against the accepted ADR and separately authorized after its evidence gates.

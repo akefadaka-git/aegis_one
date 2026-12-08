@@ -190,3 +190,17 @@ Those capabilities require their own scope, threat model, consent and authority 
 - Keep `main` unchanged.
 - No merge, release, deployment, APK installation, device enrollment, production key generation, production service activation, or production mutation is authorized by this record.
 - Subsequent documentation commits do not change the identity or result of the P0 tested source SHA. The P0 result must always be cited with source SHA `1004dd3c503ecc4270bbc5336e2a565ae00d164e`, run `47659944790`, and artifact `15992831952`.
+
+
+## 8. Addendum — signed-pack parser/verifier source implementation (2026-12-08)
+
+The previous statement that the signed-pack verifier was absent is superseded at the source-code level. The existing branch now contains:
+
+- A canonical, length-framed `AEGIS-PACK/1` parser with strict ASCII metadata, payload/signature/body-container limits, truncation and trailing-data rejection, and canonical re-encoding checks.
+- `SignedMalwarePackVerifier.verifyEncoded`, which parses the envelope and then applies the existing digest, ECDSA signature, validity-window, monotonic database-version, engine-version, catalog and rule-body checks.
+- Unit coverage for round-trip verification, malformed magic, truncation, trailing bytes, non-ASCII metadata and configured payload limits.
+- JNI status-code and pointer-width compile-time assertions, typed Kotlin status mapping, bounded scan-buffer wiping, and the previously corrected Rust/C++ ABI declarations.
+
+This closes the *missing parser/verifier source* item only. It does **not** close production P1.D: there is no approved production publisher trust root, key provisioning/rotation/revocation service, rule-corpus license approval, adapter from verified body bytes into a production `VerifiedRuleSet`, or activation policy. Rule execution remains inactive.
+
+The exact-SHA verification run for the preceding source revision `f0a570936c35944377e334c5cdcabbd23b8618f5` passed its x86 build and APK-delivery jobs, but both ARM64 guest jobs failed before AVD creation because the SDK package list omitted `emulator`. The workflow package list has now been corrected. Verification of the current source revision is pending; no guest boot, instrumentation pass, production activation, merge, release or deployment is claimed.

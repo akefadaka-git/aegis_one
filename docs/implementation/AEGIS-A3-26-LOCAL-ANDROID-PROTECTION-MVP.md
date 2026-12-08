@@ -25,7 +25,8 @@ The Owner requested that AEGIS ONE become a practical Android security suite com
 - File heuristics may produce false positives. A suspicious extension or sensitive permission is an investigation lead, not a malicious verdict.
 - App visibility is limited by Android package-visibility rules and the launcher query declared in the manifest.
 - Ordinary consumer apps cannot inspect another app's private sandbox or observe all system-wide process/network behavior.
-- Full antivirus coverage requires a separately designed signature-update, provenance, rollback, false-positive, resource-bound and test-data pipeline.
+- A canonical signed-pack transport parser and signature/schema verifier now exist in source. They do not establish a production publisher trust root, key provisioning/rotation/revocation, an approved malware-rule corpus, licensing approval, updater, or activation path.
+- Full antivirus coverage still requires a separately approved signature-update, provenance, rollback, false-positive, resource-bound and test-data pipeline.
 - Stronger malicious-network detection requires a separately approved VPN workstream and its dependency/license/security gates.
 - Remote anti-theft requires separately specified user consent, identity, command authorization, device ownership, backend, recovery and legal controls. Device Owner powers are not assumed.
 
