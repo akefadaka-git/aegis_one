@@ -16,6 +16,38 @@ class LocalFileScanEngineTest {
     }
 
     @Test
+    fun zeroLengthBulkReadFallsBackToSingleByteReadWithoutDroppingInput() {
+        val input = object : InputStream() {
+            private var first = true
+            private var valueRead = false
+
+            override fun read(): Int {
+                if (valueRead) return -1
+                valueRead = true
+                return 'A'.code
+            }
+
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                if (first) {
+                    first = false
+                    return 0
+                }
+                return super.read(buffer, offset, length)
+            }
+        }
+
+        val result = LocalFileScanEngine.scan("fixture.txt", input)
+
+        assertEquals(1L, result.bytesScanned)
+        assertEquals(
+            java.security.MessageDigest.getInstance("SHA-256")
+                .digest(byteArrayOf('A'.code.toByte()))
+                .joinToString("") { "%02x".format(it) },
+            result.sha256
+        )
+    }
+
+    @Test
     fun detectsHarmlessEicarTestMarker() {
         val marker = (
             "X5O!P%@AP[4\\PZX54(P^)7CC)7}" + 36.toChar() +

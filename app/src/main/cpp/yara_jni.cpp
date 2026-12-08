@@ -12,16 +12,22 @@ Java_org_akefadaka_aegis_malware_NativeYaraX_nativeVersion(JNIEnv*, jobject) {
     return static_cast<jint>(aegis_yara_version());
 }
 
-JNIEXPORT jlong JNICALL
+JNIEXPORT jint JNICALL
 Java_org_akefadaka_aegis_malware_NativeYaraX_nativeCreateRules(
-    JNIEnv* env, jobject, jbyteArray source
+    JNIEnv* env, jobject, jbyteArray source, jlongArray handle_out
 ) {
-    if (source == nullptr) return 0;
+    if (source == nullptr || handle_out == nullptr || env->GetArrayLength(handle_out) != 1) {
+        return AEGIS_YARA_ERR_INVALID_ARGUMENT;
+    }
+    const jlong empty_handle = 0;
+    env->SetLongArrayRegion(handle_out, 0, 1, &empty_handle);
+    if (env->ExceptionCheck()) return AEGIS_YARA_ERR_INTERNAL;
+
     const jsize length = env->GetArrayLength(source);
-    if (length <= 0 || length > 1024 * 1024) return 0;
+    if (length <= 0 || length > 1024 * 1024) return AEGIS_YARA_ERR_INVALID_ARGUMENT;
 
     jbyte* bytes = env->GetByteArrayElements(source, nullptr);
-    if (bytes == nullptr) return 0;
+    if (bytes == nullptr) return AEGIS_YARA_ERR_INTERNAL;
 
     void* handle = nullptr;
     const auto status = aegis_yara_rules_compile(
@@ -31,8 +37,16 @@ Java_org_akefadaka_aegis_malware_NativeYaraX_nativeCreateRules(
     );
     env->ReleaseByteArrayElements(source, bytes, JNI_ABORT);
 
-    if (status != AEGIS_YARA_OK || handle == nullptr) return 0;
-    return reinterpret_cast<jlong>(handle);
+    if (status != AEGIS_YARA_OK) return static_cast<jint>(status);
+    if (handle == nullptr) return AEGIS_YARA_ERR_INTERNAL;
+
+    const jlong raw_handle = reinterpret_cast<jlong>(handle);
+    env->SetLongArrayRegion(handle_out, 0, 1, &raw_handle);
+    if (env->ExceptionCheck()) {
+        (void)aegis_yara_rules_destroy(handle);
+        return AEGIS_YARA_ERR_INTERNAL;
+    }
+    return AEGIS_YARA_OK;
 }
 
 JNIEXPORT jint JNICALL
@@ -63,13 +77,12 @@ Java_org_akefadaka_aegis_malware_NativeYaraX_nativeScan(
     return matched ? 1 : 0;
 }
 
-JNIEXPORT void JNICALL
+JNIEXPORT jint JNICALL
 Java_org_akefadaka_aegis_malware_NativeYaraX_nativeDestroyRules(
     JNIEnv*, jobject, jlong raw_handle
 ) {
-    if (raw_handle != 0) {
-        (void)aegis_yara_rules_destroy(reinterpret_cast<void*>(raw_handle));
-    }
+    if (raw_handle == 0) return AEGIS_YARA_ERR_INVALID_ARGUMENT;
+    return static_cast<jint>(aegis_yara_rules_destroy(reinterpret_cast<void*>(raw_handle)));
 }
 
 }

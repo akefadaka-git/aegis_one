@@ -43,11 +43,24 @@ object LocalFileScanEngine {
         val signatureScanner = MalwareSignatureEngine.scanner(signatureRules)
         var total = 0L
         val buffer = ByteArray(8192)
+        val singleByte = ByteArray(1)
 
         while (true) {
             val count = input.read(buffer)
             if (count < 0) break
-            if (count == 0) continue
+            if (count == 0) {
+                val single = input.read()
+                if (single < 0) break
+                singleByte[0] = single.toByte()
+                total += 1L
+                if (total > MAX_SCAN_BYTES) {
+                    throw ScanLimitExceededException("File exceeds the 25 MiB local inspection limit.")
+                }
+                digest.update(singleByte)
+                if (prefix.size < 16) prefix.add(singleByte[0])
+                signatureScanner.update(singleByte, 1)
+                continue
+            }
             total += count.toLong()
             if (total > MAX_SCAN_BYTES) {
                 throw ScanLimitExceededException("File exceeds the 25 MiB local inspection limit.")
