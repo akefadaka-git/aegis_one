@@ -167,3 +167,53 @@ A3.0–A3.5 source foundation is **IMPLEMENTED / PARTIAL VERIFICATION**. Do not 
 **Repository controls:** Existing branch only. Latest verified code SHA is 83c70a7f024aaa2e1c08296b9400bd860fff4d25; main remains 570b6fe5abfcf0d7b369af63e211ab937bfe4024. No merge, release, device enrollment, production mutation or deployment occurred.
 
 **Immediate next bounded A3.26.1 work:** specify and test the canonical signed-pack manifest/payload parser and rule-provenance validation without activating a publisher, updater, engine or trust root. Keep the engine choice and YARA-X decision gated.
+
+
+## 2026-12-08 — A3.26.1 implementation and verification addendum
+
+### Source changes
+
+- Implemented the canonical length-framed `AEGIS-PACK/1` transport parser and connected `SignedMalwarePackVerifier.verifyEncoded` to the existing digest, ECDSA signature, validity-window, monotonic-version, engine-version, catalog and rule-body checks.
+- Hardened audit storage, offline policy version storage, privileged approval verification and IROKA transport/receipt verification so checked exceptions fail closed.
+- Hardened the deterministic security-bot roster against bot exceptions, spoofed finding identities and empty rosters.
+- Snapshotted caller-owned malware byte-pattern rules and cleared transient scan buffers in local file, APK-inspection and YARA-X paths.
+- Added JNI pointer-width and native status-code assertions, explicit Kotlin native-status mapping, and stricter ARM64 ELF verification.
+- Added bounded Maven HTTP-429 retry and build-diagnostic artifact capture to the APK workflow. The shared-core workflow now uses the same retry/cache approach.
+- Corrected ARM64 guest SDK setup ordering: platform-tools first, then register the checksum-pinned ARM64 emulator package locally, then install the API 35 system image.
+
+### Exact-SHA evidence
+
+**APK delivery — source SHA `fb9aab295124a8ee401f20bb4be9d395dc0946a3`**
+
+- Workflow run: `48128035554` — SUCCESS.
+- Gradle: `BUILD SUCCESSFUL in 6m 15s`.
+- App JVM tests: 51 passed, 0 failures, 0 errors, 0 skipped.
+- Lint: 0 errors, 32 warnings. The warnings include localization, package visibility, target-SDK/dependency recommendations, launcher metadata and view-constructor issues; they are not silently treated as clean.
+- APK artifact ID: `16198434517`; ZIP SHA-256: `863822c87405fc5bc62aa0655a84c1bcddbec62ab7d11841b4c139f26e487775`.
+- Build-evidence artifact ID: `16199560711`; ZIP SHA-256: `ca0e0dc3838a69bcd030467cb425355a22d70f56fc8b74a1248dd55cfef435da`.
+- APK SHA-256: `80b108d014afa918f5598426d91a13f2fb7eed7820386b8b4e365749b60941e7`.
+- `libaegis_yara_poc.so` SHA-256: `16e5f80605470fdcbd5cee1e6f6b8fb1a633ca4144fd2701b0ccf5922471509c`.
+- `libaegis_yara_jni.so` SHA-256: `754c9249aa12ef132b546359cff04ef8f73a8db3c8d60ea7787e30c8b40560d6`.
+- The artifact manifest binds those digests to the exact source SHA and `arm64-v8a`; ELF64/AArch64 and JNI dependency checks passed.
+
+**Shared-core portability — source SHA `fb9aab295124a8ee401f20bb4be9d395dc0946a3`**
+
+- Run `48128035582`: Ubuntu JVM, Android, macOS JVM and Windows JVM passed.
+- iOS failed before code validation because Maven Central returned HTTP 429 while resolving `kotlin-compiler-embeddable:2.2.20`. This is dependency throttling, not a source diagnostic.
+- The retry/cache correction is in the next source revision.
+
+**Keystore and vault JVM — source SHA `fb9aab295124a8ee401f20bb4be9d395dc0946a3`**
+
+- Run `48128035631`: x86_64 build and vault JVM tests passed.
+- ARM64 guest setup failed before AVD creation because sdkmanager could not find the official Linux ARM64 `emulator` package. The custom ARM64 emulator installer was being invoked too late.
+- The next source revision moves custom emulator registration between platform-tools and system-image installation. ARM64 guest boot, APK installation, instrumentation/JUnit output and logcat remain unverified.
+
+### Current validation gate
+
+Current source revision: `688d7600171cd7e81cd19d3ed06543496a451722`. Exact-SHA APK, Android CI, Keystore and shared-core portability runs are pending/in progress. Do not mark A4 complete until the ARM64 guest reports `sys.boot_completed=1`, installs the exact-SHA APK pair, produces a passing instrumentation/JUnit report and logcat, and uploads matching checksums/artifacts.
+
+### Scope and release status
+
+The original A3 plan has 8 of 26 workstreams formally accepted (31%). A3.26 local protection and A3.26.1 signed-pack parser/verifier are additional source tracks, not a substitute for the gated A3.08–A3.25 workstreams. In particular, the accepted vault owner decision still prohibits production vault operations until dependency provenance, cross-platform crypto vectors and physical-device custody evidence are closed. The Android Keystore/AES-GCM files found in source are an unapproved dormant prototype, not an accepted production vault.
+
+The signed-pack parser/verifier source is implemented, but there is still no approved production publisher trust root, publisher key provisioning/rotation/revocation service, approved rule-corpus licensing, adapter from verified rule bodies into a production `VerifiedRuleSet`, or activation policy. Rule execution remains inactive. No merge, release, production activation or deployment is authorized by this evidence.
