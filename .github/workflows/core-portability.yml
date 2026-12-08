@@ -4,6 +4,8 @@ on:
     branches: ["docs/a1-baseline-a2-reconciliation"]
     paths:
       - ".github/workflows/core-portability.yml"
+      - ".github/scripts/**"
+      - ".github/scripts/**"
       - "build.gradle.kts"
       - "settings.gradle.kts"
       - "gradle/**"
@@ -36,9 +38,20 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Run shared and JVM conformance suites
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run shared and JVM conformance suites with bounded Maven 429 retry
         shell: bash
-        run: ./gradlew --no-daemon :core:security-state:jvmTest :core:policy:jvmTest :core:offline-policy:jvmTest :core:audit:jvmTest :core:vault:jvmTest
+        run: |
+          mkdir -p "$RUNNER_TEMP/gradle-ci-retry"
+          GRADLE_CI_LOG_DIR="$RUNNER_TEMP/gradle-ci-retry" bash .github/scripts/gradle-ci-retry.sh :core:security-state:jvmTest :core:policy:jvmTest :core:offline-policy:jvmTest :core:audit:jvmTest :core:vault:jvmTest
+      - name: Preserve JVM Gradle diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-portability-jvm-${{ matrix.os }}-${{ github.sha }}
+          path: ${{ runner.temp }}/gradle-ci-retry/**
+          if-no-files-found: warn
+          retention-days: 14
   android:
     runs-on: ubuntu-latest
     steps:
@@ -47,8 +60,20 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Compile Android variants of all shared modules
-        run: ./gradlew --no-daemon :core:security-state:compileDebugKotlinAndroid :core:policy:compileDebugKotlinAndroid :core:offline-policy:compileDebugKotlinAndroid :core:audit:compileDebugKotlinAndroid :core:vault:compileDebugKotlinAndroid :core:security-state:testDebugUnitTest :core:policy:testDebugUnitTest :core:offline-policy:testDebugUnitTest :core:audit:testDebugUnitTest :core:vault:testDebugUnitTest
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compile Android variants and run shared tests with bounded Maven 429 retry
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/gradle-ci-retry"
+          GRADLE_CI_LOG_DIR="$RUNNER_TEMP/gradle-ci-retry" bash .github/scripts/gradle-ci-retry.sh :core:security-state:compileDebugKotlinAndroid :core:policy:compileDebugKotlinAndroid :core:offline-policy:compileDebugKotlinAndroid :core:audit:compileDebugKotlinAndroid :core:vault:compileDebugKotlinAndroid :core:security-state:testDebugUnitTest :core:policy:testDebugUnitTest :core:offline-policy:testDebugUnitTest :core:audit:testDebugUnitTest :core:vault:testDebugUnitTest
+      - name: Preserve Android Gradle diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-portability-android-${{ github.sha }}
+          path: ${{ runner.temp }}/gradle-ci-retry/**
+          if-no-files-found: warn
+          retention-days: 14
   ios:
     runs-on: macos-15
     steps:
@@ -57,7 +82,19 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
       - name: Verify Xcode toolchain
         run: xcodebuild -version
-      - name: Compile iOS device target and run simulator common tests
-        run: ./gradlew --no-daemon :core:security-state:compileKotlinIosArm64 :core:policy:compileKotlinIosArm64 :core:offline-policy:compileKotlinIosArm64 :core:audit:compileKotlinIosArm64 :core:vault:compileKotlinIosArm64 :core:security-state:iosSimulatorArm64Test :core:policy:iosSimulatorArm64Test :core:offline-policy:iosSimulatorArm64Test :core:audit:iosSimulatorArm64Test :core:vault:iosSimulatorArm64Test
+      - name: Compile iOS targets and run common tests with bounded Maven 429 retry
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/gradle-ci-retry"
+          GRADLE_CI_LOG_DIR="$RUNNER_TEMP/gradle-ci-retry" bash .github/scripts/gradle-ci-retry.sh :core:security-state:compileKotlinIosArm64 :core:policy:compileKotlinIosArm64 :core:offline-policy:compileKotlinIosArm64 :core:audit:compileKotlinIosArm64 :core:vault:compileKotlinIosArm64 :core:security-state:iosSimulatorArm64Test :core:policy:iosSimulatorArm64Test :core:offline-policy:iosSimulatorArm64Test :core:audit:iosSimulatorArm64Test :core:vault:iosSimulatorArm64Test
+      - name: Preserve iOS Gradle diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-portability-ios-${{ github.sha }}
+          path: ${{ runner.temp }}/gradle-ci-retry/**
+          if-no-files-found: warn
+          retention-days: 14

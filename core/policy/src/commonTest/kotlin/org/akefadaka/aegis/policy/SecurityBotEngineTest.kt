@@ -2,6 +2,7 @@ package org.akefadaka.aegis.policy
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -73,6 +74,12 @@ class SecurityBotEngineTest {
         ).requestAssessment(request, 100)
         assertEquals(IrokaGovernanceDecision.ESCALATE, invalidSignature.decision)
         assertNull(invalidSignature.receipt)
+    }
+
+    @Test fun emptyBotRosterCannotProduceAnAllowAssessment() {
+        assertFailsWith<IllegalArgumentException> {
+            SecurityBotEngine(emptyList())
+        }
     }
 
     @Test fun botExceptionsAndSpoofedFindingIdentitiesEscalate() {

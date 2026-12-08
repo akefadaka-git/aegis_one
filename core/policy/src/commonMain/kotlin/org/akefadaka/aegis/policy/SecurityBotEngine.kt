@@ -116,6 +116,7 @@ class SecurityBotEngine(
     private val roster = bots.map { RegisteredBot(it.id, it) }
 
     init {
+        require(roster.isNotEmpty()) { "At least one security bot must be configured." }
         require(roster.map { it.id }.distinct().size == roster.size)
         require(roster.all { it.id.matches(Regex("[a-z][a-z0-9-]{1,63}")) })
     }
