@@ -8,6 +8,8 @@ kotlin {
  iosArm64()
  iosSimulatorArm64()
  sourceSets {
+  androidMain { dependencies { implementation("org.bouncycastle:bcprov-jdk18on:1.87") } }
+  androidUnitTest { dependencies { implementation(kotlin("test")) } }
   commonTest { dependencies { implementation(kotlin("test")) } }
   jvmTest { dependencies { implementation("junit:junit:4.13.2") } }
  }

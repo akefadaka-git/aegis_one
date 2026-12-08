@@ -10,10 +10,12 @@ import java.security.KeyStore
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
-import javax.crypto.Mac
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
+import org.bouncycastle.crypto.digests.SHA256Digest
+import org.bouncycastle.crypto.generators.HKDFBytesGenerator
+import org.bouncycastle.crypto.params.HKDFParameters
 
 /**
  * Android-only cryptographic core. The installation namespace isolates local
@@ -42,7 +44,7 @@ class AndroidKeystoreVault(
         try {
             val localKey = getOrCreateDeviceKey(id, deviceKeyId)
             val deviceWrap = encrypt(localKey, dekBytes, aad(id, "device-wrap", deviceKeyId.toHex()))
-            val recoveryKeyBytes = hkdfSha256(recoveryBytes, salt, RECOVERY_INFO)
+            val recoveryKeyBytes = VaultKeyDerivation.hkdfSha256(recoveryBytes, salt, RECOVERY_INFO, 32)
             try {
                 val recoveryKey = SecretKeySpec(recoveryKeyBytes, "AES")
                 val recoveryWrap = encrypt(recoveryKey, dekBytes, aad(id, "recovery-wrap"))
@@ -101,7 +103,7 @@ class AndroidKeystoreVault(
         } catch (_: IllegalArgumentException) { throw SecurityException("Invalid recovery code") }
         try {
             require(recoveryBytes.size == 32) { "Invalid recovery code length" }
-            val recoveryKeyBytes = hkdfSha256(recoveryBytes, envelope.salt, RECOVERY_INFO)
+            val recoveryKeyBytes = VaultKeyDerivation.hkdfSha256(recoveryBytes, envelope.salt, RECOVERY_INFO, 32)
             try {
                 val dek = decrypt(SecretKeySpec(recoveryKeyBytes, "AES"), envelope.recoveryNonce,
                     envelope.recoveryWrappedDek, aad(envelope.id, "recovery-wrap"))
@@ -221,18 +223,6 @@ class AndroidKeystoreVault(
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, nonce))
         cipher.updateAAD(aad)
         return cipher.doFinal(cipherText)
-    }
-
-    private fun hkdfSha256(ikm: ByteArray, salt: ByteArray, info: ByteArray): ByteArray {
-        val mac = Mac.getInstance("HmacSHA256")
-        mac.init(SecretKeySpec(salt, "HmacSHA256"))
-        val prk = mac.doFinal(ikm)
-        try {
-            mac.init(SecretKeySpec(prk, "HmacSHA256"))
-            mac.update(info)
-            mac.update(1.toByte())
-            return mac.doFinal()
-        } finally { prk.fill(0) }
     }
 
     private fun aad(id: String, purpose: String, binding: String = "-") =
