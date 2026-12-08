@@ -198,7 +198,7 @@ jobs:
           test -s "$ANDROID_AVD_HOME/aegis_api35_arm64.ini"
           test -s "$ANDROID_AVD_HOME/aegis_api35_arm64.avd/config.ini"
           adb start-server
-          emulator -avd aegis_api35_arm64 -port 5554 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -accel auto -wipe-data > artifacts/android-instrumentation/emulator.log 2>&1 &
+          emulator -avd aegis_api35_arm64 -port 5554 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -accel off -wipe-data > artifacts/android-instrumentation/emulator.log 2>&1 &
           emulator_pid=$!
           echo "$emulator_pid" > artifacts/android-instrumentation/emulator.pid
           cleanup() {
