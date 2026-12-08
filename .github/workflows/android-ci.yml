@@ -183,19 +183,25 @@ jobs:
           test -s "$manifest"
           test -s "$apk"
           test -s "$test_apk"
-          python3 - "$manifest" "$GITHUB_SHA" <<'PY'
-          import json, sys
+          python3 - "$manifest" "$GITHUB_SHA" "$apk" "$test_apk" <<'PY'
+          import hashlib, json, sys
           with open(sys.argv[1], encoding="utf-8") as handle:
               manifest = json.load(handle)
           if manifest.get("source_sha") != sys.argv[2]:
               raise SystemExit(f"APK source SHA mismatch: {manifest.get('source_sha')} != {sys.argv[2]}")
+          for path, key in ((sys.argv[3], "apk_sha256"), (sys.argv[4], "android_test_apk_sha256")):
+              with open(path, "rb") as handle:
+                  digest = hashlib.sha256(handle.read()).hexdigest()
+              if manifest.get(key) != digest:
+                  raise SystemExit(f"{key} mismatch: {manifest.get(key)} != {digest}")
+              print(f"PASS {key}={digest}")
           PY
-          echo "Verified APKs originate from exact source SHA $GITHUB_SHA"
-          sha256sum "$apk" "$test_apk"
+          echo "Verified APK pair against exact source SHA $GITHUB_SHA"
+          sha256sum "$apk" "$test_apk" | tee artifacts/apks/apk-sha256.txt
       - name: Install Android SDK platform tools and ARM64 API 35 system image
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools platforms;android-35 system-images;android-35;google_apis;arm64-v8a'
+          packages: 'platform-tools build-tools;35.0.0 platforms;android-35 system-images;android-35;google_apis;arm64-v8a'
       - name: Install checksum-pinned native ARM64 Linux emulator and adb
         run: |
           set -euo pipefail
@@ -209,10 +215,14 @@ jobs:
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           mkdir -p "$ANDROID_AVD_HOME"
           test "$(uname -m)" = "aarch64"
-          export PATH="/usr/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          export PATH="/usr/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/35.0.0:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           export LD_LIBRARY_PATH="${ANDROID_EMULATOR_LIB_PATH}:${LD_LIBRARY_PATH:-}"
+          echo "source_sha=$GITHUB_SHA" > artifacts/android-instrumentation/run-metadata.txt
+          echo "runner_architecture=$(uname -m)" >> artifacts/android-instrumentation/run-metadata.txt
+          echo "system_image=android-35;google_apis;arm64-v8a" >> artifacts/android-instrumentation/run-metadata.txt
           file "$ANDROID_HOME/emulator/emulator"
           "$ANDROID_HOME/emulator/emulator" -version | tee artifacts/android-instrumentation/emulator-version.txt
+          echo "emulator_version=$(head -n 1 artifacts/android-instrumentation/emulator-version.txt)" >> artifacts/android-instrumentation/run-metadata.txt
           command -v avdmanager
           printf 'no\n' | avdmanager create avd --force -n aegis_api35_arm64 -k "system-images;android-35;google_apis;arm64-v8a" -d pixel_2 > artifacts/android-instrumentation/avd-create.log 2>&1
           cat artifacts/android-instrumentation/avd-create.log
