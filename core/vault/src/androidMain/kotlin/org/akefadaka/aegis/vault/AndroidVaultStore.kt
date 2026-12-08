@@ -240,11 +240,12 @@ class AndroidVaultStore(
         require(value.matches(Regex("[a-f0-9]{64}"))) { "Invalid opaque $kind identifier" }
     }
 
-    private fun installationNamespace(context: Context): String {
-        val lockFile = File(context.noBackupFilesDir, "aegis-vault-installation.lock")
-        return RandomAccessFile(lockFile, "rw").use { lock ->
-            lock.channel.lock().use {
-                val file = AtomicFile(File(context.noBackupFilesDir, "aegis-vault-installation.id"))
+    private fun installationNamespace(context: Context): String =
+        synchronized(INSTALLATION_NAMESPACE_LOCK) {
+            val lockFile = File(context.noBackupFilesDir, "aegis-vault-installation.lock")
+            RandomAccessFile(lockFile, "rw").use { lock ->
+                lock.channel.lock().use lockGuard@{
+                    val file = AtomicFile(File(context.noBackupFilesDir, "aegis-vault-installation.id"))
                 val existing = try {
                     file.openRead().bufferedReader(Charsets.US_ASCII).use { it.readText() }
                 } catch (_: FileNotFoundException) {
@@ -252,7 +253,7 @@ class AndroidVaultStore(
                 }
                 if (existing != null) {
                     require(existing.matches(Regex("[a-f0-9]{32}"))) { "Invalid installation custody identifier" }
-                    return@use existing
+                    return@lockGuard existing
                 }
                 val bytes = ByteArray(16).also(SecureRandom()::nextBytes)
                 val generated = bytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
@@ -266,12 +267,13 @@ class AndroidVaultStore(
                     file.failWrite(output)
                     throw failure
                 }
-                generated
+                    generated
+                }
             }
         }
-    }
 
     private companion object {
+        private val INSTALLATION_NAMESPACE_LOCK = Any()
         val MAGIC = "AGSTORE1".toByteArray(Charsets.US_ASCII)
         val ENVELOPE_MAGIC = "AGVLT002".toByteArray(Charsets.US_ASCII)
         const val VERSION = 1

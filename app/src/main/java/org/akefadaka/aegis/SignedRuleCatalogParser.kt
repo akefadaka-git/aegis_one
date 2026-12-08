@@ -12,6 +12,7 @@ object SignedRuleCatalogParser {
     const val HEADER = "AEGIS-RULES/1"
     const val MAX_RULES = 100_000
     const val MAX_LINE_BYTES = 2_048
+    const val MAX_CATALOG_BYTES = 16 * 1024 * 1024
     private val idPattern = Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
     private val versionPattern = Regex("^(0|[1-9][0-9]{0,18})\\.(0|[1-9][0-9]{0,18})\\.(0|[1-9][0-9]{0,18})$")
     private val digestPattern = Regex("^[a-f0-9]{64}$")
@@ -33,6 +34,7 @@ object SignedRuleCatalogParser {
 
     fun parse(bytes: ByteArray): Result {
         if (bytes.isEmpty()) return Result.Invalid("catalog-empty")
+        if (bytes.size > MAX_CATALOG_BYTES) return Result.Invalid("catalog-size-invalid")
         val text = try {
             Charsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
