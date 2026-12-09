@@ -157,9 +157,9 @@ jobs:
           if-no-files-found: error
 
   arm64-instrumentation:
-    name: Native Apple Silicon API 35 ARM64 guest boot and instrumentation
+    name: Linux x86_64 TCG API 35 ARM64 guest boot and instrumentation
     needs: build
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - name: Check out exact source for pinned emulator setup
@@ -200,7 +200,7 @@ jobs:
           PY
           echo "Verified APK pair against exact source SHA $GITHUB_SHA"
           sha256sum "$apk" "$test_apk" | tee artifacts/apks/apk-sha256.txt
-      - name: Install official macOS ARM64 Android emulator and API 35 ARM64 system image
+      - name: Install official Linux x86_64 Android emulator and API 35 ARM64 system image
         uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools emulator platforms;android-35 system-images;android-35;google_apis;arm64-v8a'
@@ -212,7 +212,7 @@ jobs:
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           mkdir -p "$ANDROID_AVD_HOME"
-          test "$(uname -m)" = "arm64"
+          test "$(uname -m)" = "x86_64"
           export PATH="/usr/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/35.0.0:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           test "$(uname -m)" = "arm64"
           export ANDROID_I_WANT_MY_TCG=yes
@@ -221,8 +221,8 @@ jobs:
           echo "emulator_acceleration=TCG (-accel off); ANDROID_I_WANT_MY_TCG=$ANDROID_I_WANT_MY_TCG" >> artifacts/android-instrumentation/run-metadata.txt
           echo "system_image=android-35;google_apis;arm64-v8a" >> artifacts/android-instrumentation/run-metadata.txt
           file "$ANDROID_HOME/emulator/emulator" | tee artifacts/android-instrumentation/emulator-host-binary.txt
-          lipo -archs "$ANDROID_HOME/emulator/emulator" | tee artifacts/android-instrumentation/emulator-host-architectures.txt
-          lipo -archs "$ANDROID_HOME/emulator/emulator" | grep -qw arm64
+          grep -Eqi "ELF 64-bit.*x86-64" artifacts/android-instrumentation/emulator-host-binary.txt
+          "$ANDROID_HOME/emulator/emulator" -accel-check > artifacts/android-instrumentation/emulator-accel-check.txt 2>&1 || true
           "$ANDROID_HOME/emulator/emulator" -version | tee artifacts/android-instrumentation/emulator-version.txt
           echo "emulator_version=$(head -n 1 artifacts/android-instrumentation/emulator-version.txt)" >> artifacts/android-instrumentation/run-metadata.txt
           command -v avdmanager
@@ -235,7 +235,7 @@ jobs:
           printf '\nhw.cpu.ncore=2\nhw.ramSize=2048\n' >> "$ANDROID_AVD_HOME/aegis_api35_arm64.avd/config.ini"
           cp "$ANDROID_AVD_HOME/aegis_api35_arm64.avd/config.ini" artifacts/android-instrumentation/config.ini
           adb start-server
-          emulator -avd aegis_api35_arm64 -port 5554 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -accel off -wipe-data > artifacts/android-instrumentation/emulator.log 2>&1 &
+          emulator -avd aegis_api35_arm64 -port 5554 -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -no-metrics -accel off -wipe-data > artifacts/android-instrumentation/emulator.log 2>&1 &
           emulator_pid=$!
           echo "$emulator_pid" > artifacts/android-instrumentation/emulator.pid
           cleanup() {
