@@ -204,6 +204,22 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools emulator platforms;android-35 system-images;android-35;google_apis;arm64-v8a'
+      - name: Install and verify Linux emulator host runtime dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libpulse0
+          mkdir -p artifacts/android-instrumentation
+          qemu="$ANDROID_HOME/emulator/qemu/linux-x86_64/qemu-system-x86_64"
+          test -x "$qemu"
+          ldd "$qemu" | tee artifacts/android-instrumentation/qemu-dependency-check.txt
+          if grep -q "not found" artifacts/android-instrumentation/qemu-dependency-check.txt; then
+            echo "Android emulator QEMU has unresolved host shared-library dependencies" >&2
+            exit 1
+          fi
+          "$ANDROID_HOME/emulator/emulator" -version 2>&1 | tee artifacts/android-instrumentation/emulator-version.txt
+          test -s artifacts/android-instrumentation/emulator-version.txt
+
       - name: Create ARM64 AVD and boot on Linux x86_64 host with TCG
         run: |
           set -euo pipefail
