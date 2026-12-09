@@ -157,9 +157,9 @@ jobs:
           if-no-files-found: error
 
   arm64-instrumentation:
-    name: Native ARM64 API 35 guest boot and instrumentation
+    name: Native Apple Silicon API 35 ARM64 guest boot and instrumentation
     needs: build
-    runs-on: ubuntu-24.04-arm
+    runs-on: macos-15
     timeout-minutes: 90
     steps:
       - name: Check out exact source for pinned emulator setup
@@ -200,19 +200,10 @@ jobs:
           PY
           echo "Verified APK pair against exact source SHA $GITHUB_SHA"
           sha256sum "$apk" "$test_apk" | tee artifacts/apks/apk-sha256.txt
-      - name: Install Android SDK platform tools
+      - name: Install official macOS ARM64 Android emulator and API 35 ARM64 system image
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools'
-      - name: Register checksum-pinned native ARM64 Linux emulator before system-image resolution
-        run: |
-          set -euo pipefail
-          export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          bash .github/scripts/install-arm64-android-emulator.sh
-      - name: Install API 35 build tools and ARM64 Google APIs system image
-        uses: android-actions/setup-android@v4
-        with:
-          packages: 'build-tools;35.0.0 platforms;android-35 system-images;android-35;google_apis;arm64-v8a'
+          packages: 'platform-tools emulator platforms;android-35 system-images;android-35;google_apis;arm64-v8a'
       - name: Create ARM64 AVD and boot on native ARM64 runner
         run: |
           set -euo pipefail
@@ -223,11 +214,15 @@ jobs:
           mkdir -p "$ANDROID_AVD_HOME"
           test "$(uname -m)" = "aarch64"
           export PATH="/usr/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/35.0.0:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          export LD_LIBRARY_PATH="${ANDROID_EMULATOR_LIB_PATH}:${LD_LIBRARY_PATH:-}"
+          test "$(uname -m)" = "arm64"
+          export ANDROID_I_WANT_MY_TCG=yes
           echo "source_sha=$GITHUB_SHA" > artifacts/android-instrumentation/run-metadata.txt
           echo "runner_architecture=$(uname -m)" >> artifacts/android-instrumentation/run-metadata.txt
+          echo "emulator_acceleration=TCG (-accel off); ANDROID_I_WANT_MY_TCG=$ANDROID_I_WANT_MY_TCG" >> artifacts/android-instrumentation/run-metadata.txt
           echo "system_image=android-35;google_apis;arm64-v8a" >> artifacts/android-instrumentation/run-metadata.txt
-          file "$ANDROID_HOME/emulator/emulator"
+          file "$ANDROID_HOME/emulator/emulator" | tee artifacts/android-instrumentation/emulator-host-binary.txt
+          lipo -archs "$ANDROID_HOME/emulator/emulator" | tee artifacts/android-instrumentation/emulator-host-architectures.txt
+          lipo -archs "$ANDROID_HOME/emulator/emulator" | grep -qw arm64
           "$ANDROID_HOME/emulator/emulator" -version | tee artifacts/android-instrumentation/emulator-version.txt
           echo "emulator_version=$(head -n 1 artifacts/android-instrumentation/emulator-version.txt)" >> artifacts/android-instrumentation/run-metadata.txt
           command -v avdmanager
