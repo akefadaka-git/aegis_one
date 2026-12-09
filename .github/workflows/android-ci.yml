@@ -204,7 +204,7 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools emulator platforms;android-35 system-images;android-35;google_apis;arm64-v8a'
-      - name: Create ARM64 AVD and boot on native ARM64 runner
+      - name: Create ARM64 AVD and boot on Linux x86_64 host with TCG
         run: |
           set -euo pipefail
           mkdir -p artifacts/android-instrumentation
@@ -214,7 +214,7 @@ jobs:
           mkdir -p "$ANDROID_AVD_HOME"
           test "$(uname -m)" = "x86_64"
           export PATH="/usr/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/35.0.0:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          test "$(uname -m)" = "arm64"
+          test "$(uname -m)" = "x86_64"
           export ANDROID_I_WANT_MY_TCG=yes
           echo "source_sha=$GITHUB_SHA" > artifacts/android-instrumentation/run-metadata.txt
           echo "runner_architecture=$(uname -m)" >> artifacts/android-instrumentation/run-metadata.txt
