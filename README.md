@@ -10,6 +10,8 @@ AEGIS ONE is a dedicated Android security and protection platform. IROKA provide
 
 The [A2 read-only reconciliation against AEGIS-STD-001](docs/reconciliation/AEGIS-A2-STD-001-READ-ONLY-RECONCILIATION.md) records the inspected baseline SHA, requirement-level findings, CI evidence, residual risks, and provisional weighted completion. The supplemental assessment is **PARTIAL CONFORMANCE — NOT RELEASE READY**.
 
+The first complete product delivery is **Android only**. The [Android-Only Product Delivery Addendum](docs/architecture/AEGIS-ANDROID-FIRST-EXECUTION-ADDENDUM-001.md) governs feature sequencing and defers all other end-user platforms until Android A4 assurance and A5 release authorization.
+
 ## Project status
 
 - **A1:** Product and architecture baseline **VERIFIED-CLOSED / FROZEN** in [A1 Product and Architecture Baseline](docs/architecture/A1-PRODUCT-AND-ARCHITECTURE-BASELINE.md).
