@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Wait for Android framework services after sys.boot_completed. On slow ARM64
 # TCG guests, init may report boot complete before PackageManager is usable.
-# Emit per-service probes early so runner interruption cannot hide the failure.
+# Every binder/PackageManager probe is bounded so a hung framework call cannot
+# stall diagnostics until the hosted runner is shut down.
 set -euo pipefail
 
 serial="${1:?usage: android-guest-readiness.sh SERIAL APP_APK TEST_APK EVIDENCE_DIR}"
@@ -12,15 +13,20 @@ adb_bin="${ADB_BIN:-adb}"
 
 mkdir -p "$evidence_dir"
 adb() { "$adb_bin" -s "$serial" "$@"; }
+bounded_adb() {
+  local seconds="$1"
+  shift
+  timeout "${seconds}s" adb "$@"
+}
 
 capture_diagnostics() {
   local suffix="${1:-failure}"
-  adb get-state > "$evidence_dir/adb-state-$suffix.txt" 2>&1 || true
-  adb shell getprop > "$evidence_dir/device-getprop-$suffix.txt" 2>&1 || true
-  adb shell service list > "$evidence_dir/service-list-$suffix.txt" 2>&1 || true
-  adb shell ps -A > "$evidence_dir/process-list-$suffix.txt" 2>&1 || true
-  adb shell df -h > "$evidence_dir/device-disk-$suffix.txt" 2>&1 || true
-  adb logcat -b all -d -v threadtime > "$evidence_dir/logcat-$suffix.txt" 2>&1 || true
+  bounded_adb 8 get-state > "$evidence_dir/adb-state-$suffix.txt" 2>&1 || true
+  bounded_adb 8 shell getprop > "$evidence_dir/device-getprop-$suffix.txt" 2>&1 || true
+  bounded_adb 8 shell service list > "$evidence_dir/service-list-$suffix.txt" 2>&1 || true
+  bounded_adb 8 shell ps -A > "$evidence_dir/process-list-$suffix.txt" 2>&1 || true
+  bounded_adb 8 shell df -h > "$evidence_dir/device-disk-$suffix.txt" 2>&1 || true
+  bounded_adb 12 logcat -b all -d -v threadtime > "$evidence_dir/logcat-$suffix.txt" 2>&1 || true
 }
 
 probe_framework() {
@@ -30,41 +36,51 @@ probe_framework() {
     echo "probe=$label"
     echo "host_time_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     for property in sys.boot_completed init.svc.zygote init.svc.system_server; do
-      output="$(timeout 6s adb shell getprop "$property" 2>&1 | tr -d '\r' || true)"
+      output="$(bounded_adb 6 shell getprop "$property" 2>&1 | tr -d '\r' || true)"
       printf 'property[%s]=%s\n' "$property" "${output:-<no response>}"
     done
     for name in package activity settings window; do
-      output="$(timeout 6s adb shell service check "$name" 2>&1 | tr -d '\r' || true)"
+      output="$(bounded_adb 6 shell service check "$name" 2>&1 | tr -d '\r' || true)"
       printf 'service[%s]=%s\n' "$name" "${output:-<no response>}"
     done
-    output="$(timeout 8s adb shell pm path android 2>&1 | tr -d '\r' || true)"
+    output="$(bounded_adb 10 shell pm path android 2>&1 | tr -d '\r' || true)"
     printf 'package_manager_pm_path=%s\n' "${output:-<no response>}"
-    output="$(timeout 8s adb shell settings get global airplane_mode_on 2>&1 | tr -d '\r' || true)"
+    output="$(bounded_adb 10 shell settings get global airplane_mode_on 2>&1 | tr -d '\r' || true)"
     printf 'settings_provider_airplane_mode=%s\n' "${output:-<no response>}"
-    output="$(timeout 8s adb shell cat /proc/uptime 2>&1 | tr -d '\r' || true)"
+    output="$(bounded_adb 8 shell cat /proc/uptime 2>&1 | tr -d '\r' || true)"
     printf 'guest_uptime=%s\n' "${output:-<no response>}"
   } | tee "$probe_file"
 }
 
-service_found() {
-  local name="$1"
-  adb shell service check "$name" 2>/dev/null | tr -d '\r' | grep -Fq "Service $name: found"
-}
-
 framework_ready() {
-  local boot package_path settings_value
-  boot="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+  local stamp boot package_service activity_service settings_service package_path settings_value
+  stamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  boot="$(bounded_adb 6 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+  package_service="$(bounded_adb 6 shell service check package 2>&1 | tr -d '\r' || true)"
+  activity_service="$(bounded_adb 6 shell service check activity 2>&1 | tr -d '\r' || true)"
+  settings_service="$(bounded_adb 6 shell service check settings 2>&1 | tr -d '\r' || true)"
+  package_path="$(bounded_adb 10 shell pm path android 2>&1 | tr -d '\r' || true)"
+  settings_value="$(bounded_adb 10 shell settings get global airplane_mode_on 2>&1 | tr -d '\r' || true)"
+  {
+    printf 'time=%s boot_completed=%s\n' "$stamp" "${boot:-<no response>}"
+    printf 'service_package=%s\n' "${package_service:-<no response>}"
+    printf 'service_activity=%s\n' "${activity_service:-<no response>}"
+    printf 'service_settings=%s\n' "${settings_service:-<no response>}"
+    printf 'package_manager_pm_path=%s\n' "${package_path:-<no response>}"
+    printf 'settings_provider_airplane_mode=%s\n' "${settings_value:-<no response>}"
+  } >> "$evidence_dir/framework-readiness-checks.txt"
+
   [ "$boot" = "1" ] || return 1
-  service_found package || return 1
-  service_found activity || return 1
-  service_found settings || return 1
-  package_path="$(adb shell pm path android 2>/dev/null | tr -d '\r' || true)"
+  printf '%s\n' "$package_service" | grep -Fq "Service package: found" || return 1
+  printf '%s\n' "$activity_service" | grep -Fq "Service activity: found" || return 1
+  printf '%s\n' "$settings_service" | grep -Fq "Service settings: found" || return 1
   printf '%s\n' "$package_path" | grep -q '^package:' || return 1
-  settings_value="$(adb shell settings get global airplane_mode_on 2>/dev/null | tr -d '\r' || true)"
-  [ -n "$settings_value" ] && [ "$settings_value" != "null" ] || return 1
+  [ -n "$settings_value" ] && [ "$settings_value" != "null" ]
 }
 
-echo "Waiting for Android framework readiness: boot_completed + package/activity/settings services + PackageManager + Settings provider."
+trap 'capture_diagnostics runner-signal; exit 143' TERM INT
+
+echo "Waiting for Android framework readiness: boot_completed + package/activity/settings services + responsive PackageManager + Settings provider."
 ready=false
 probe_framework "initial"
 for attempt in $(seq 1 180); do
@@ -82,7 +98,7 @@ for attempt in $(seq 1 180); do
 done
 
 if [ "$ready" != true ]; then
-  echo "Android reported boot completion but required framework services did not become ready." >&2
+  echo "Android framework services did not become fully responsive before timeout." >&2
   capture_diagnostics "readiness-timeout"
   exit 1
 fi
@@ -98,7 +114,7 @@ install_with_retry() {
         sleep 5
       done
     fi
-    if framework_ready && adb install -r "$apk" 2>&1 | tee "$evidence_dir/$label-install-attempt-$attempt.txt"; then
+    if framework_ready && bounded_adb 90 install -r "$apk" 2>&1 | tee "$evidence_dir/$label-install-attempt-$attempt.txt"; then
       installed=true
       break
     fi
@@ -118,7 +134,7 @@ test -s "$test_apk"
 install_with_retry "$app_apk" "app"
 install_with_retry "$test_apk" "instrumentation"
 
-adb shell pm path org.akefadaka.aegis | tee "$evidence_dir/app-install-path.txt"
+bounded_adb 15 shell pm path org.akefadaka.aegis | tee "$evidence_dir/app-install-path.txt"
 grep -q '^package:' "$evidence_dir/app-install-path.txt"
-adb shell cmd package list packages > "$evidence_dir/installed-packages.txt"
+bounded_adb 15 shell cmd package list packages > "$evidence_dir/installed-packages.txt"
 echo "apk_installation_verified=true" | tee "$evidence_dir/apk-installation.txt"
