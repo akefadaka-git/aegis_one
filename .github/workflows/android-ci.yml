@@ -368,7 +368,7 @@ jobs:
           /usr/bin/adb devices -l > artifacts/android-instrumentation/adb-devices.txt 2>&1 || true
           echo "instrumentation_exit=$instrument_status" >> artifacts/android-instrumentation/run-metadata.txt
           if [ "$instrument_status" -ne 0 ]; then exit "$instrument_status"; fi
-          grep -Eq 'OK \\([0-9]+ tests?\\)' artifacts/android-instrumentation/instrumentation-results.txt
+          grep -Eq 'OK \([0-9]+ tests?\)' artifacts/android-instrumentation/instrumentation-results.txt
           if grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed' artifacts/android-instrumentation/instrumentation-results.txt; then
             echo "Instrumentation reported a failure." >&2
             exit 1
