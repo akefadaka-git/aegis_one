@@ -157,10 +157,10 @@ jobs:
           if-no-files-found: error
 
   arm64-instrumentation:
-    name: Linux x86_64 TCG API 35 ARM64 guest boot and instrumentation
+    name: Linux ARM64 host, API 35 ARM64 guest boot and instrumentation
     needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
     steps:
       - name: Check out exact source for pinned emulator setup
         uses: actions/checkout@v5
@@ -200,119 +200,177 @@ jobs:
           PY
           echo "Verified APK pair against exact source SHA $GITHUB_SHA"
           sha256sum "$apk" "$test_apk" | tee artifacts/apks/apk-sha256.txt
-      - name: Install official Linux x86_64 Android emulator and API 35 ARM64 system image
-        uses: android-actions/setup-android@v4
+      - name: Install Android SDK command-line tools and API 35 platform
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
-          packages: 'platform-tools emulator platforms;android-35 system-images;android-35;google_apis;arm64-v8a'
-      - name: Install and verify Linux emulator host runtime dependencies
+          packages: 'platform-tools platforms;android-35'
+      - name: Install native ARM64 adb and emulator runtime dependency
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends libpulse0
-          mkdir -p artifacts/android-instrumentation
-          emulator="$ANDROID_HOME/emulator/emulator"
-          qemu="$ANDROID_HOME/emulator/qemu/linux-x86_64/qemu-system-x86_64"
-          test -x "$emulator"
-          test -x "$qemu"
-          # The emulator launcher sets its bundled-library search path for QEMU.
-          # Running ldd on QEMU without that launcher environment falsely reports
-          # bundled Qt/Android emulator libraries as missing. Validate the launcher
-          # itself after installing its one external Ubuntu runtime dependency.
-          "$emulator" -version 2>&1 | tee artifacts/android-instrumentation/emulator-version.txt
-          test -s artifacts/android-instrumentation/emulator-version.txt
-          echo "External emulator runtime dependency libpulse0 is installed." | tee artifacts/android-instrumentation/qemu-dependency-check.txt
-
-      - name: Create ARM64 AVD and boot on Linux x86_64 host with TCG
+          sudo apt-get install -y adb libpcre2-16-0
+          test "$(dpkg --print-architecture)" = "arm64"
+          file /usr/bin/adb
+          /usr/bin/adb version
+          ldconfig -p | grep -F 'libpcre2-16.so.0'
+          echo "/usr/bin" >> "$GITHUB_PATH"
+      - name: Install pinned ARM64 Linux emulator distribution
+        env:
+          EMULATOR_ARCHIVE_SHA256: 67ce4f576687b067d9b36668405b86b9749745d67d31037616aac12c49c63a65
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/android-emulator-arm64.zip"
+          url="https://github.com/Changqing-JING/android-emulator-aarch64-linux/releases/download/v2.12.0-19097-g85fa07f04ef/sdk-repo-linux_aarch64-emulator-standalone-0.zip"
+          curl --fail --location --retry 3 --retry-all-errors "$url" --output "$archive"
+          echo "$EMULATOR_ARCHIVE_SHA256  $archive" | sha256sum --check -
+          mkdir -p "$ANDROID_HOME/emulator"
+          unzip -q "$archive" -d "$ANDROID_HOME"
+          test -x "$ANDROID_HOME/emulator/emulator"
+          file "$ANDROID_HOME/emulator/emulator"
+          readelf -h "$ANDROID_HOME/emulator/emulator" | grep -E 'Class:.*ELF64|Machine:.*AArch64'
+          "$ANDROID_HOME/emulator/emulator" -version
+          cp "$ANDROID_HOME/platform-tools/package.xml" "$ANDROID_HOME/emulator/package.xml"
+          sed -i -e 's|path="[^"]*"|path="emulator"|' -e 's|<display-name>[^<]*</display-name>|<display-name>Android Emulator</display-name>|' "$ANDROID_HOME/emulator/package.xml"
+          grep -q 'path="emulator"' "$ANDROID_HOME/emulator/package.xml"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          emulator_lib_path="$(find "$ANDROID_HOME/emulator" -type f \( -name '*.so' -o -name '*.so.*' \) -printf '%h\n' | sort -u | paste -sd: -)"
+          test -n "$emulator_lib_path"
+          echo "ANDROID_EMULATOR_LIB_PATH=$emulator_lib_path" >> "$GITHUB_ENV"
+      - name: Install API 35 ARM64 Google APIs system image
+        run: |
+          sdkmanager "system-images;android-35;google_apis;arm64-v8a"
+      - name: Verify ARM64 host and emulator executables
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "aarch64"
+          test "$(dpkg --print-architecture)" = "arm64"
+          file /usr/bin/adb "$ANDROID_HOME/emulator/emulator"
+          readelf -h "$ANDROID_HOME/emulator/emulator" | grep -q 'Machine:.*AArch64'
+      - name: Boot native ARM64 API 35 guest and run exact-SHA app instrumentation
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         run: |
           set -euo pipefail
           mkdir -p artifacts/android-instrumentation
-          export ANDROID_USER_HOME="$HOME/.android"
-          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
-          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          mkdir -p "$ANDROID_AVD_HOME"
-          test "$(uname -m)" = "x86_64"
-          export PATH="/usr/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/35.0.0:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          test "$(uname -m)" = "x86_64"
-          export ANDROID_I_WANT_MY_TCG=yes
+          SYSTEM_IMAGE="system-images;android-35;google_apis;arm64-v8a"
+          EMULATOR="$ANDROID_HOME/emulator/emulator"
+          QEMU_ENGINE="$ANDROID_HOME/emulator/qemu/linux-aarch64/qemu-system-aarch64-headless"
+          export LD_LIBRARY_PATH="$ANDROID_EMULATOR_LIB_PATH${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          test "$(uname -m)" = "aarch64"
+          test -x "$QEMU_ENGINE"
+          file "$QEMU_ENGINE" | tee artifacts/android-instrumentation/qemu-host-binary.txt
+          readelf -h "$QEMU_ENGINE" | grep -E 'Class:.*ELF64|Machine:.*AArch64'
+          ldd "$QEMU_ENGINE" | tee artifacts/android-instrumentation/qemu-dependencies.txt
+          if grep -q 'not found' artifacts/android-instrumentation/qemu-dependencies.txt; then
+            echo "ARM64 headless QEMU engine has unresolved host dependencies." >&2
+            exit 1
+          fi
+          /usr/bin/adb start-server
+          printf 'no\n' | avdmanager create avd --force -n aegis_api35_arm64 -k "$SYSTEM_IMAGE" -d pixel_2 > artifacts/android-instrumentation/avd-create.log 2>&1
+          avdmanager list avd | tee artifacts/android-instrumentation/avd-list.txt
+          test -s "$HOME/.android/avd/aegis_api35_arm64.avd/config.ini"
+          printf '\nhw.cpu.ncore=2\nhw.ramSize=2048\n' >> "$HOME/.android/avd/aegis_api35_arm64.avd/config.ini"
+          cp "$HOME/.android/avd/aegis_api35_arm64.avd/config.ini" artifacts/android-instrumentation/config.ini
           echo "source_sha=$GITHUB_SHA" > artifacts/android-instrumentation/run-metadata.txt
           echo "runner_architecture=$(uname -m)" >> artifacts/android-instrumentation/run-metadata.txt
-          echo "emulator_acceleration=TCG (-accel off); ANDROID_I_WANT_MY_TCG=$ANDROID_I_WANT_MY_TCG" >> artifacts/android-instrumentation/run-metadata.txt
-          echo "system_image=android-35;google_apis;arm64-v8a" >> artifacts/android-instrumentation/run-metadata.txt
-          file "$ANDROID_HOME/emulator/emulator" | tee artifacts/android-instrumentation/emulator-host-binary.txt
-          grep -Eqi "ELF 64-bit.*x86-64" artifacts/android-instrumentation/emulator-host-binary.txt
-          "$ANDROID_HOME/emulator/emulator" -accel-check > artifacts/android-instrumentation/emulator-accel-check.txt 2>&1 || true
-          "$ANDROID_HOME/emulator/emulator" -version | tee artifacts/android-instrumentation/emulator-version.txt
-          echo "emulator_version=$(head -n 1 artifacts/android-instrumentation/emulator-version.txt)" >> artifacts/android-instrumentation/run-metadata.txt
-          command -v avdmanager
-          printf 'no\n' | avdmanager create avd --force -n aegis_api35_arm64 -k "system-images;android-35;google_apis;arm64-v8a" -d pixel_2 > artifacts/android-instrumentation/avd-create.log 2>&1
-          cat artifacts/android-instrumentation/avd-create.log
-          find "$ANDROID_AVD_HOME" -maxdepth 3 -type f -print
-          avdmanager list avd | tee artifacts/android-instrumentation/avd-list.txt
-          test -s "$ANDROID_AVD_HOME/aegis_api35_arm64.ini"
-          test -s "$ANDROID_AVD_HOME/aegis_api35_arm64.avd/config.ini"
-          printf '\nhw.cpu.ncore=2\nhw.ramSize=2048\n' >> "$ANDROID_AVD_HOME/aegis_api35_arm64.avd/config.ini"
-          cp "$ANDROID_AVD_HOME/aegis_api35_arm64.avd/config.ini" artifacts/android-instrumentation/config.ini
-          adb start-server
-          emulator -avd aegis_api35_arm64 -port 5554 -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -no-metrics -accel off -wipe-data > artifacts/android-instrumentation/emulator.log 2>&1 &
+          echo "guest_image=$SYSTEM_IMAGE" >> artifacts/android-instrumentation/run-metadata.txt
+          echo "emulator_acceleration=TCG" >> artifacts/android-instrumentation/run-metadata.txt
+          emulator_version="$("$EMULATOR" -version | head -n 1)"
+          echo "emulator_version=$emulator_version" >> artifacts/android-instrumentation/run-metadata.txt
+          "$EMULATOR" -avd aegis_api35_arm64 \
+            -no-window -no-audio -no-boot-anim -no-snapshot -camera-back none \
+            -no-metrics -accel off -gpu swiftshader_indirect \
+            -feature -Vulkan -feature -BluetoothEmulation -feature -Uwb \
+            -port 5554 -qemu -machine gic-version=3 -cpu cortex-a57 \
+            > artifacts/android-instrumentation/emulator.log 2>&1 &
           emulator_pid=$!
           echo "$emulator_pid" > artifacts/android-instrumentation/emulator.pid
           cleanup() {
-            adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
-            kill "$emulator_pid" >/dev/null 2>&1 || true
-            wait "$emulator_pid" 2>/dev/null || true
+            set +e
+            timeout 5s /usr/bin/adb -s emulator-5554 emu kill >/dev/null 2>&1
+            kill -TERM "$emulator_pid" >/dev/null 2>&1
+            for attempt in $(seq 1 10); do
+              state="$(ps -o stat= -p "$emulator_pid" 2>/dev/null | awk '{print $1}')"
+              if [ -z "$state" ] || [[ "$state" == Z* ]]; then break; fi
+              sleep 1
+            done
+            state="$(ps -o stat= -p "$emulator_pid" 2>/dev/null | awk '{print $1}')"
+            if [ -n "$state" ] && [[ "$state" != Z* ]]; then kill -KILL "$emulator_pid" >/dev/null 2>&1; fi
+            wait "$emulator_pid" >/dev/null 2>&1
           }
           trap cleanup EXIT
-          booted=false
-          for attempt in $(seq 1 360); do
+          ready=false
+          for attempt in $(seq 1 120); do
             if ! kill -0 "$emulator_pid" 2>/dev/null; then
-              echo "ARM64 emulator process exited before boot completed"
-              cat artifacts/android-instrumentation/emulator.log
+              echo "ARM64 emulator exited before registering with adb." >&2
+              tail -n 160 artifacts/android-instrumentation/emulator.log >&2
               exit 1
             fi
-            if adb devices | grep -q '^emulator-5554[[:space:]]*device$'; then
-              boot_state="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
-              if [ "$boot_state" = "1" ]; then
-                booted=true
-                break
-              fi
+            if timeout 5s /usr/bin/adb -s emulator-5554 get-state >/dev/null 2>&1; then
+              ready=true
+              break
             fi
-            sleep 10
+            sleep 5
           done
-          if [ "$booted" != true ]; then
-            adb devices -l > artifacts/android-instrumentation/adb-devices.txt 2>&1 || true
-            cat artifacts/android-instrumentation/emulator.log
+          if [ "$ready" != true ]; then
+            echo "ARM64 emulator did not register with adb." >&2
+            tail -n 160 artifacts/android-instrumentation/emulator.log >&2
             exit 1
           fi
-          adb -s emulator-5554 shell getprop > artifacts/android-instrumentation/device-getprop.txt
-          adb -s emulator-5554 shell wm dismiss-keyguard || true
-          adb -s emulator-5554 shell settings put global window_animation_scale 0 || true
-          adb -s emulator-5554 shell settings put global transition_animation_scale 0 || true
-          adb -s emulator-5554 shell settings put global animator_duration_scale 0 || true
-          echo "Native ARM64 API 35 guest booted; installing exact-SHA APKs"
-          adb -s emulator-5554 install -r artifacts/apks/debug/app-debug.apk
-          adb -s emulator-5554 install -r artifacts/apks/androidTest/debug/app-debug-androidTest.apk
-          adb -s emulator-5554 shell pm path org.akefadaka.aegis | tee artifacts/android-instrumentation/app-install-path.txt
-          grep -q '^package:' artifacts/android-instrumentation/app-install-path.txt
+          /usr/bin/adb -s emulator-5554 wait-for-device
+          booted=false
+          for attempt in $(seq 1 540); do
+            if [ "$(timeout 10s /usr/bin/adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; then
+              booted=true
+              break
+            fi
+            if (( attempt % 60 == 0 )); then
+              echo "Android guest boot progress after $((attempt * 5 / 60)) minutes."
+              timeout 10s /usr/bin/adb -s emulator-5554 shell 'getprop sys.boot_completed; getprop init.svc.zygote; cat /proc/uptime' || true
+            fi
+            sleep 5
+          done
+          if [ "$booted" != true ]; then
+            /usr/bin/adb -s emulator-5554 get-state > artifacts/android-instrumentation/adb-state.txt 2>&1 || true
+            /usr/bin/adb -s emulator-5554 shell getprop > artifacts/android-instrumentation/device-getprop.txt 2>&1 || true
+            /usr/bin/adb -s emulator-5554 logcat -b all -d -v threadtime > artifacts/android-instrumentation/boot-logcat.txt 2>&1 || true
+            tail -n 240 artifacts/android-instrumentation/emulator.log >&2
+            exit 1
+          fi
+          guest_abi="$(timeout 10s /usr/bin/adb -s emulator-5554 shell getprop ro.product.cpu.abi | tr -d '\r')"
+          test "$guest_abi" = "arm64-v8a"
+          echo "guest_abi=$guest_abi" >> artifacts/android-instrumentation/run-metadata.txt
+          echo "guest_booted=true" >> artifacts/android-instrumentation/run-metadata.txt
+          /usr/bin/adb -s emulator-5554 shell getprop > artifacts/android-instrumentation/device-getprop.txt
+          /usr/bin/adb -s emulator-5554 shell wm dismiss-keyguard || true
+          /usr/bin/adb -s emulator-5554 shell settings put global window_animation_scale 0 || true
+          /usr/bin/adb -s emulator-5554 shell settings put global transition_animation_scale 0 || true
+          /usr/bin/adb -s emulator-5554 shell settings put global animator_duration_scale 0 || true
+          apk="artifacts/apks/debug/app-debug.apk"
           test_apk="artifacts/apks/androidTest/debug/app-debug-androidTest.apk"
+          /usr/bin/adb -s emulator-5554 install -r "$apk"
+          /usr/bin/adb -s emulator-5554 install -r "$test_apk"
+          /usr/bin/adb -s emulator-5554 shell pm path org.akefadaka.aegis | tee artifacts/android-instrumentation/app-install-path.txt
+          grep -q '^package:' artifacts/android-instrumentation/app-install-path.txt
           instrumentation="$(apkanalyzer manifest instrumentation "$test_apk")"
           echo "$instrumentation" | tee artifacts/android-instrumentation/instrumentation-manifest.txt
           test_package="$(apkanalyzer manifest application-id "$test_apk")"
-          runner="$(printf '%s\n' "$instrumentation" | sed -n "s/.*name='\([^']*\)'.*/\1/p")"
+          runner="$(printf '%s\n' "$instrumentation" | sed -n "s/.*name='\\([^']*\\)'.*/\\1/p")"
           test -n "$test_package"
           test -n "$runner"
           echo "test_package=$test_package" >> artifacts/android-instrumentation/run-metadata.txt
           echo "test_runner=$runner" >> artifacts/android-instrumentation/run-metadata.txt
           set +e
-          adb -s emulator-5554 shell am instrument -w -r "$test_package/$runner" 2>&1 | tee artifacts/android-instrumentation/instrumentation-results.txt
+          /usr/bin/adb -s emulator-5554 shell am instrument -w -r "$test_package/$runner" 2>&1 | tee artifacts/android-instrumentation/instrumentation-results.txt
           instrument_status=${PIPESTATUS[0]}
           set -e
-          adb -s emulator-5554 logcat -b all -d -v threadtime > artifacts/android-instrumentation/logcat.txt 2>&1 || true
-          adb devices -l > artifacts/android-instrumentation/adb-devices.txt 2>&1 || true
+          /usr/bin/adb -s emulator-5554 logcat -b all -d -v threadtime > artifacts/android-instrumentation/logcat.txt 2>&1 || true
+          /usr/bin/adb devices -l > artifacts/android-instrumentation/adb-devices.txt 2>&1 || true
           echo "instrumentation_exit=$instrument_status" >> artifacts/android-instrumentation/run-metadata.txt
           if [ "$instrument_status" -ne 0 ]; then exit "$instrument_status"; fi
-          grep -Eq 'OK \([0-9]+ tests?\)' artifacts/android-instrumentation/instrumentation-results.txt
+          grep -Eq 'OK \\([0-9]+ tests?\\)' artifacts/android-instrumentation/instrumentation-results.txt
           if grep -Eq 'FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed' artifacts/android-instrumentation/instrumentation-results.txt; then
-            echo "Instrumentation reported a failure"
+            echo "Instrumentation reported a failure." >&2
             exit 1
           fi
       - name: Preserve ARM64 guest and instrumentation evidence
