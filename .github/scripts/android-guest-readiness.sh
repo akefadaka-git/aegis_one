@@ -16,7 +16,7 @@ adb() { "$adb_bin" -s "$serial" "$@"; }
 bounded_adb() {
   local seconds="$1"
   shift
-  timeout "${seconds}s" adb "$@"
+  timeout "${seconds}s" "$adb_bin" -s "$serial" "$@"
 }
 
 capture_diagnostics() {
