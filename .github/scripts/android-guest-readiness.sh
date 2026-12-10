@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Wait for Android framework services after sys.boot_completed. On slow ARM64
 # TCG guests, init may report boot complete before PackageManager is usable.
+# Emit per-service probes early so runner interruption cannot hide the failure.
 set -euo pipefail
 
 serial="${1:?usage: android-guest-readiness.sh SERIAL APP_APK TEST_APK EVIDENCE_DIR}"
@@ -20,6 +21,29 @@ capture_diagnostics() {
   adb shell ps -A > "$evidence_dir/process-list-$suffix.txt" 2>&1 || true
   adb shell df -h > "$evidence_dir/device-disk-$suffix.txt" 2>&1 || true
   adb logcat -b all -d -v threadtime > "$evidence_dir/logcat-$suffix.txt" 2>&1 || true
+}
+
+probe_framework() {
+  local label="$1" name output
+  local probe_file="$evidence_dir/framework-probe-$label.txt"
+  {
+    echo "probe=$label"
+    echo "host_time_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    for property in sys.boot_completed init.svc.zygote init.svc.system_server; do
+      output="$(timeout 6s adb shell getprop "$property" 2>&1 | tr -d '\r' || true)"
+      printf 'property[%s]=%s\n' "$property" "${output:-<no response>}"
+    done
+    for name in package activity settings window; do
+      output="$(timeout 6s adb shell service check "$name" 2>&1 | tr -d '\r' || true)"
+      printf 'service[%s]=%s\n' "$name" "${output:-<no response>}"
+    done
+    output="$(timeout 8s adb shell pm path android 2>&1 | tr -d '\r' || true)"
+    printf 'package_manager_pm_path=%s\n' "${output:-<no response>}"
+    output="$(timeout 8s adb shell settings get global airplane_mode_on 2>&1 | tr -d '\r' || true)"
+    printf 'settings_provider_airplane_mode=%s\n' "${output:-<no response>}"
+    output="$(timeout 8s adb shell cat /proc/uptime 2>&1 | tr -d '\r' || true)"
+    printf 'guest_uptime=%s\n' "${output:-<no response>}"
+  } | tee "$probe_file"
 }
 
 service_found() {
@@ -42,6 +66,7 @@ framework_ready() {
 
 echo "Waiting for Android framework readiness: boot_completed + package/activity/settings services + PackageManager + Settings provider."
 ready=false
+probe_framework "initial"
 for attempt in $(seq 1 180); do
   if framework_ready; then
     ready=true
@@ -49,9 +74,9 @@ for attempt in $(seq 1 180); do
     echo "framework_ready_after_seconds=$((attempt * 5))" | tee -a "$evidence_dir/framework-readiness.txt"
     break
   fi
-  if (( attempt % 12 == 0 )); then
-    echo "Framework services not ready after $((attempt * 5)) seconds; collecting progress."
-    adb shell 'getprop sys.boot_completed; service check package; service check activity; service check settings; cat /proc/uptime' 2>&1 || true
+  if (( attempt % 2 == 0 )); then
+    echo "Framework readiness probe after $((attempt * 5)) seconds:"
+    probe_framework "attempt-$attempt"
   fi
   sleep 5
 done
@@ -67,6 +92,7 @@ install_with_retry() {
   for attempt in 1 2 3; do
     if ! framework_ready; then
       echo "Framework became unavailable before $label install; waiting for recovery (attempt $attempt)." >&2
+      probe_framework "$label-install-recovery-$attempt"
       for recovery in $(seq 1 36); do
         if framework_ready; then break; fi
         sleep 5
