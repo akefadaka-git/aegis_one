@@ -172,9 +172,9 @@ jobs:
             artifacts/gradle-provenance/**
           if-no-files-found: warn
       - name: Validate SBOM coverage and dependency references
+        run: python3 .github/scripts/validate_sbom.py
       - name: Validate Gradle dependency locking and artifact verification
         run: python3 .github/scripts/validate_gradle_provenance.py --require-strict
-        run: python3 .github/scripts/validate_sbom.py
       - name: Preserve build and test evidence
         if: always()
         uses: actions/upload-artifact@v4
