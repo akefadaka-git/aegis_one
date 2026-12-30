@@ -42,12 +42,12 @@ for package in "$@"; do
   esac
 done
 if (( ${#normal_packages[@]} > 0 )); then
-  sdkmanager --sdk_root="$SDK_ROOT" "${normal_packages[@]}"
+  sdkmanager --sdk_root="$SDK_ROOT" --channel=0 "${normal_packages[@]}"
 fi
 if (( ${#special_packages[@]} > 0 )); then
-  sdkmanager --sdk_root="$SDK_ROOT" --install "${special_packages[@]}"
+  sdkmanager --sdk_root="$SDK_ROOT" --channel=0 --install "${special_packages[@]}"
 fi
-sdkmanager --sdk_root="$SDK_ROOT" --list > "$RUNNER_TEMP/aegis-android-sdk-package-list.txt"
+sdkmanager --sdk_root="$SDK_ROOT" --channel=0 --list > "$RUNNER_TEMP/aegis-android-sdk-package-list.txt"
 
 mkdir -p artifacts/android-sdk
 {
@@ -59,6 +59,7 @@ mkdir -p artifacts/android-sdk
   printf 'sdkmanager_package_list_sha256=%s\n' "$(sha256sum "$RUNNER_TEMP/aegis-android-sdk-package-list.txt" | cut -d' ' -f1)"
 } > artifacts/android-sdk/manifest.txt
 cp "$RUNNER_TEMP/aegis-android-sdk-package-list.txt" artifacts/android-sdk/sdkmanager-package-list.txt
+python3 .github/scripts/validate_android_sdk_install.py "$RUNNER_TEMP/aegis-android-sdk-package-list.txt" "$@"
 
 printf 'ANDROID_HOME=%s\n' "$SDK_ROOT" >> "$GITHUB_ENV"
 printf 'ANDROID_SDK_ROOT=%s\n' "$SDK_ROOT" >> "$GITHUB_ENV"

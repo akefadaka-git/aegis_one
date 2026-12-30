@@ -8,6 +8,7 @@ on:
       - .github/workflows/gradle-lock-bootstrap.yml
       - .github/scripts/validate_gradle_provenance.py
       - .github/scripts/install-android-sdk.sh
+      - .github/scripts/validate_android_sdk_install.py
       - build.gradle.kts
       - gradle.properties
       - gradle/wrapper/gradle-wrapper.properties
@@ -39,7 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           bash -n .github/scripts/install-android-sdk.sh
-          python3 -m py_compile .github/scripts/validate_gradle_provenance.py
+          python3 -m py_compile .github/scripts/validate_gradle_provenance.py .github/scripts/validate_android_sdk_install.py
 
       - name: Set up Java 21
         uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
