@@ -33,8 +33,21 @@ export PATH="$SDK_ROOT/cmdline-tools/latest/bin:$SDK_ROOT/platform-tools:$SDK_RO
 set +o pipefail
 yes | sdkmanager --sdk_root="$SDK_ROOT" --licenses >/dev/null
 set -o pipefail
-sdkmanager --sdk_root="$SDK_ROOT" "$@"
-sdkmanager --sdk_root="$SDK_ROOT" --list_installed > "$RUNNER_TEMP/aegis-android-sdk-installed.txt"
+normal_packages=()
+special_packages=()
+for package in "$@"; do
+  case "$package" in
+    ndk\;*|cmake\;*) special_packages+=("$package") ;;
+    *) normal_packages+=("$package") ;;
+  esac
+done
+if (( ${#normal_packages[@]} > 0 )); then
+  sdkmanager --sdk_root="$SDK_ROOT" "${normal_packages[@]}"
+fi
+if (( ${#special_packages[@]} > 0 )); then
+  sdkmanager --sdk_root="$SDK_ROOT" --install "${special_packages[@]}"
+fi
+sdkmanager --sdk_root="$SDK_ROOT" --list > "$RUNNER_TEMP/aegis-android-sdk-package-list.txt"
 
 mkdir -p artifacts/android-sdk
 {
@@ -43,9 +56,9 @@ mkdir -p artifacts/android-sdk
   printf 'sdkmanager_version=%s\n' "$(sdkmanager --version | tr -d '\r')"
   printf 'sdk_root=%s\n' "$SDK_ROOT"
   printf 'requested_packages=%s\n' "$*"
-  printf 'installed_packages_sha256=%s\n' "$(sha256sum "$RUNNER_TEMP/aegis-android-sdk-installed.txt" | cut -d' ' -f1)"
+  printf 'sdkmanager_package_list_sha256=%s\n' "$(sha256sum "$RUNNER_TEMP/aegis-android-sdk-package-list.txt" | cut -d' ' -f1)"
 } > artifacts/android-sdk/manifest.txt
-cp "$RUNNER_TEMP/aegis-android-sdk-installed.txt" artifacts/android-sdk/installed-packages.txt
+cp "$RUNNER_TEMP/aegis-android-sdk-package-list.txt" artifacts/android-sdk/sdkmanager-package-list.txt
 
 printf 'ANDROID_HOME=%s\n' "$SDK_ROOT" >> "$GITHUB_ENV"
 printf 'ANDROID_SDK_ROOT=%s\n' "$SDK_ROOT" >> "$GITHUB_ENV"
