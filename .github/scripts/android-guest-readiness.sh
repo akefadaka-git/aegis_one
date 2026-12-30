@@ -35,7 +35,9 @@ probe_framework() {
   {
     echo "probe=$label"
     echo "host_time_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    for property in sys.boot_completed init.svc.zygote init.svc.system_server; do
+    # system_server is a zygote child, not a guaranteed init-managed service;
+    # validate it through its published Binder services below instead.
+    for property in sys.boot_completed init.svc.zygote; do
       output="$(bounded_adb 6 shell getprop "$property" 2>&1 | tr -d '\r' || true)"
       printf 'property[%s]=%s\n' "$property" "${output:-<no response>}"
     done
@@ -53,17 +55,16 @@ probe_framework() {
 }
 
 framework_ready() {
-  local stamp boot system_server_state package_service activity_service settings_service package_path settings_value
+  local stamp boot package_service activity_service settings_service package_path settings_value
   stamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   boot="$(bounded_adb 6 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
-  system_server_state="$(bounded_adb 6 shell getprop init.svc.system_server 2>/dev/null | tr -d '\r' || true)"
   package_service="$(bounded_adb 6 shell service check package 2>&1 | tr -d '\r' || true)"
   activity_service="$(bounded_adb 6 shell service check activity 2>&1 | tr -d '\r' || true)"
   settings_service="$(bounded_adb 6 shell service check settings 2>&1 | tr -d '\r' || true)"
   package_path="$(bounded_adb 10 shell pm path android 2>&1 | tr -d '\r' || true)"
   settings_value="$(bounded_adb 10 shell settings get global airplane_mode_on 2>&1 | tr -d '\r' || true)"
   {
-    printf 'time=%s boot_completed=%s system_server=%s\n' "$stamp" "${boot:-<no response>}" "${system_server_state:-<no response>}"
+    printf 'time=%s boot_completed=%s\n' "$stamp" "${boot:-<no response>}"
     printf 'service_package=%s\n' "${package_service:-<no response>}"
     printf 'service_activity=%s\n' "${activity_service:-<no response>}"
     printf 'service_settings=%s\n' "${settings_service:-<no response>}"
@@ -72,7 +73,6 @@ framework_ready() {
   } >> "$evidence_dir/framework-readiness-checks.txt"
 
   [ "$boot" = "1" ] || return 1
-  [ "$system_server_state" = "running" ] || return 1
   printf '%s\n' "$package_service" | grep -Fq "Service package: found" || return 1
   printf '%s\n' "$activity_service" | grep -Fq "Service activity: found" || return 1
   printf '%s\n' "$settings_service" | grep -Fq "Service settings: found" || return 1
