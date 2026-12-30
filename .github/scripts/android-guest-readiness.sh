@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Wait for Android framework services after sys.boot_completed. On slow ARM64
+# TCG guests, require a stable system_server and service set before installing APKs.
 # TCG guests, init may report boot complete before PackageManager is usable.
 # Every binder/PackageManager probe is bounded so a hung framework call cannot
 # stall diagnostics until the hosted runner is shut down.
