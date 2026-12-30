@@ -181,15 +181,15 @@ def validate_rust_sbom() -> None:
             raise ValueError(f"Rust SBOM checksum mismatch: {package['name']} {package['version']}")
 
     external_keys = {
-        (p["name"], p["version"]) for p in package_metadata
+        (p["name"], p["version"], p.get("source") or "") for p in package_metadata
         if (p.get("source") or "").startswith(("registry+", "git+"))
     }
     with RUST_LICENSES.open(newline="", encoding="utf-8") as stream:
         inventory_rows = list(csv.DictReader(stream))
-    inventory_keys = {(row["name"], row["version"]) for row in inventory_rows}
+    inventory_keys = {(row["name"], row["version"], row["source"]) for row in inventory_rows}
     if inventory_keys != external_keys:
         raise ValueError("Rust license inventory does not cover every external Cargo package")
-    inventory_by_key = {(row["name"], row["version"]): row for row in inventory_rows}
+    inventory_by_key = {(row["name"], row["version"], row["source"]): row for row in inventory_rows}
     notices_text = RUST_NOTICES.read_text(encoding="utf-8")
     gaps_text = RUST_GAPS.read_text(encoding="utf-8")
     provenance_gaps = [
@@ -202,7 +202,7 @@ def validate_rust_sbom() -> None:
         source = package.get("source") or ""
         if not source.startswith(("registry+", "git+")):
             continue
-        row = inventory_by_key[(package["name"], package["version"])]
+        row = inventory_by_key[(package["name"], package["version"], source)]
         if row.get("source") != source:
             raise ValueError(f"Rust license inventory source mismatch: {package['name']} {package['version']}")
         notice_files = [name for name in row.get("notice_files", "").split(";") if name]
