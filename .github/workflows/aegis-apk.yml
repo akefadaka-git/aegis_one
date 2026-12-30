@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - docs/a1-baseline-a2-reconciliation
+      - ci/aegis-apk-sbom
     paths:
       - 'app/**'
       - 'core/**'
@@ -15,6 +16,7 @@ on:
       - 'settings.gradle.kts'
       - '.github/workflows/aegis-apk.yml'
       - '.github/scripts/**'
+      - 'tools/yara-x-android-poc/**'
 
 permissions:
   contents: read
@@ -22,37 +24,69 @@ permissions:
 jobs:
   build-apk:
     name: Build and publish installable debug APK artifact
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - name: Checkout exact source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Install pinned Rust toolchain for YARA-X Android
-        uses: dtolnay/rust-toolchain@master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # pinned commit
         with:
           toolchain: 1.95.0
           targets: aarch64-linux-android
       - name: Install pinned Android NDK and CMake
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4 pinned
         with:
           packages: 'platform-tools build-tools;36.0.0 platforms;android-36 ndk;27.2.12479018 cmake;3.22.1'
 
       - name: Set up Gradle cache
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build and test with bounded Maven 429 retry
+      - name: Scan full Git history for secrets with checksum-verified Gitleaks 8.30.1
         run: |
+          set -euo pipefail
+          version="8.30.1"
+          archive_name="gitleaks_${version}_linux_x64.tar.gz"
+          base_url="https://github.com/gitleaks/gitleaks/releases/download/v${version}"
+          archive="/tmp/${archive_name}"
+          checksums="/tmp/gitleaks_${version}_checksums.txt"
+          curl -fsSL "${base_url}/${archive_name}" -o "${archive}"
+          curl -fsSL "${base_url}/gitleaks_${version}_checksums.txt" -o "${checksums}"
+          expected="$(awk -v file="${archive_name}" '$2 == file { print $1 }' "${checksums}")"
+          test -n "$expected"
+          printf '%s  %s\n' "$expected" "$archive" | sha256sum --check -
+          tar -xzf "$archive" -C /tmp gitleaks
+          sudo install -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks
+          gitleaks version | tee /tmp/gitleaks-version.txt
+          grep -Fq "8.30.1" /tmp/gitleaks-version.txt
+          gitleaks detect --source . --config .gitleaks.toml --redact --verbose --exit-code 2 --report-format sarif --report-path gitleaks.sarif --log-opts="--all"
+
+      - name: Build, test and generate Gradle SBOMs with bounded Maven 429 retry
+        run: |
+          set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           chmod +x ./gradlew
           mkdir -p "$RUNNER_TEMP/gradle-ci-retry"
-          GRADLE_CI_LOG_DIR="$RUNNER_TEMP/gradle-ci-retry" bash .github/scripts/gradle-ci-retry.sh :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+          GRADLE_CI_LOG_DIR="$RUNNER_TEMP/gradle-ci-retry" bash .github/scripts/gradle-ci-retry.sh clean test lint assembleDebug cyclonedxBom :core/vault:compileDebugKotlinAndroid :core/vault:testDebugUnitTest
+
+      - name: Generate complete Cargo SPDX SBOM and license evidence
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/rust-sbom
+          python3 -m py_compile .github/scripts/generate_rust_sbom.py .github/scripts/validate_sbom.py
+          cargo metadata --locked --offline --format-version 1 --manifest-path tools/yara-x-android-poc/Cargo.toml > "$RUNNER_TEMP/aegis-cargo-metadata.json"
+          python3 .github/scripts/generate_rust_sbom.py --metadata "$RUNNER_TEMP/aegis-cargo-metadata.json" --lockfile tools/yara-x-android-poc/Cargo.lock --output-dir artifacts/rust-sbom
+          rustc -Vv > artifacts/rust-sbom/rustc-version.txt
+          cargo -V > artifacts/rust-sbom/cargo-version.txt
+          sha256sum tools/yara-x-android-poc/Cargo.lock > artifacts/rust-sbom/Cargo.lock.sha256
+          sha256sum artifacts/rust-sbom/bom.spdx.json > artifacts/rust-sbom/bom.spdx.sha256
 
       - name: Verify and attest ARM64 native APK contents
         run: |
@@ -76,6 +110,12 @@ jobs:
           apk_sha="$(cut -d' ' -f1 app-debug.apk.sha256)"
           rust_sha="$(sha256sum "$rust_lib" | cut -d' ' -f1)"
           jni_sha="$(sha256sum "$jni_lib" | cut -d' ' -f1)"
+          cargo_lock_sha="$(sha256sum tools/yara-x-android-poc/Cargo.lock | cut -d' ' -f1)"
+          rust_sbom_sha="$(sha256sum artifacts/rust-sbom/bom.spdx.json | cut -d' ' -f1)"
+          rustc_version="$(rustc -V | tr -d '\n')"
+          cargo_version="$(cargo -V | tr -d '\n')"
+          test -s artifacts/rust-sbom/bom.spdx.json
+          test -s artifacts/rust-sbom/Cargo.lock
           cat > aegis-yara-apk-manifest.json <<EOF
           {
             "source_sha": "$GITHUB_SHA",
@@ -86,10 +126,18 @@ jobs:
             "rust_library_sha256": "$rust_sha",
             "jni_library": "libaegis_yara_jni.so",
             "jni_library_sha256": "$jni_sha",
+            "cargo_lock_sha256": "$cargo_lock_sha",
+            "rust_sbom_sha256": "$rust_sbom_sha",
+            "rust_toolchain": "$rustc_version",
+            "cargo_version": "$cargo_version",
             "signed_rule_pack_verifier": "implemented_parser_verifier_no_production_trust_root_or_activation",
-            "verification": "apk_contents_and_elf_abi"
+            "verification": "apk_contents_elf_abi_and_sbom_provenance",
+            "evidence_scope": "unsigned_debug_apk_artifact_only_no_release_or_deployment"
           }
           EOF
+
+      - name: Validate Gradle and Cargo SBOM coverage and dependency references
+        run: python3 .github/scripts/validate_sbom.py
 
       - name: Preserve build and test diagnostics
         if: always()
@@ -98,9 +146,15 @@ jobs:
           name: aegis-one-apk-build-evidence-${{ github.sha }}
           path: |
             ${{ runner.temp }}/gradle-ci-retry/**
+            build/reports/cyclonedx/**
+            **/build/reports/cyclonedx-direct/**
             app/build/reports/**
             app/build/test-results/**
             app/build/outputs/apk/debug/aegis-yara-apk-manifest.json
+            artifacts/rust-sbom/**
+            tools/yara-x-android-poc/Cargo.toml
+            tools/yara-x-android-poc/Cargo.lock
+            gitleaks.sarif
           if-no-files-found: warn
           retention-days: 30
 
@@ -112,5 +166,6 @@ jobs:
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/debug/app-debug.apk.sha256
             app/build/outputs/apk/debug/aegis-yara-apk-manifest.json
+            artifacts/rust-sbom/**
           if-no-files-found: error
           retention-days: 30
