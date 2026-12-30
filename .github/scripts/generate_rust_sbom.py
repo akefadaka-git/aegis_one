@@ -125,6 +125,12 @@ def main():
                          source, checksum or "", ";".join(name for name, _ in copied)))
             notices.append((package["name"], package["version"], declared or "NOASSERTION", copied))
     if gaps:
+        (args.output_dir / "PROVENANCE_GAPS.md").write_text(
+            "# Cargo provenance blockers\\n\\n" + "\\n".join("- " + item for item in sorted(set(gaps))) + "\\n",
+            encoding="utf-8",
+        )
+        shutil.copyfile(args.lockfile, args.output_dir / "Cargo.lock")
+        shutil.copyfile(args.metadata, args.output_dir / "cargo-metadata.json")
         raise SystemExit("Cargo provenance/license evidence gaps; refusing completeness claim:\\n" + "\\n".join(sorted(set(gaps))))
     for node in (metadata.get("resolve") or {}).get("nodes", []):
         source_id = ids.get(node["id"])
@@ -138,6 +144,7 @@ def main():
     for package_id in ids.values():
         relationships.append({"spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES",
                               "relatedSpdxElement": package_id})
+    (args.output_dir / "PROVENANCE_GAPS.md").write_text("# Cargo provenance blockers\\n\\nNone.\\n", encoding="utf-8")
     namespace = "https://aegis-one.invalid/spdx/yara-x-cargo/" + hashlib.sha256(args.metadata.read_bytes()).hexdigest()
     document = {
         "spdxVersion": "SPDX-2.3", "dataLicense": "CC0-1.0",
@@ -145,7 +152,7 @@ def main():
         "name": "AEGIS ONE isolated YARA-X Android ARM64 Cargo dependencies",
         "documentNamespace": namespace,
         "creationInfo": {
-            "creators": ["Tool: aegis-rust-sbom-generator-1.0"],
+            "creators": ["Tool: aegis-rust-sbom-generator-1.1"],
             "created": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
         },
         "packages": spdx_packages, "relationships": relationships

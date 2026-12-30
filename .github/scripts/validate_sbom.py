@@ -111,6 +111,8 @@ RUST_LOCK = Path("artifacts/rust-sbom/Cargo.lock")
 RUST_NOTICES = Path("artifacts/rust-sbom/THIRD_PARTY_NOTICES.md")
 RUST_LICENSES = Path("artifacts/rust-sbom/licenses.csv")
 RUST_GAPS = Path("artifacts/rust-sbom/LICENSE_EVIDENCE_GAPS.md")
+RUST_PROVENANCE_GAPS = Path("artifacts/rust-sbom/PROVENANCE_GAPS.md")
+RUST_NOTICE_DIR = Path("artifacts/rust-sbom/third-party-notices")
 
 
 def rust_spdx_id(package_id: str) -> str:
@@ -118,7 +120,7 @@ def rust_spdx_id(package_id: str) -> str:
 
 
 def validate_rust_sbom() -> None:
-    for path in (RUST_SBOM, RUST_METADATA, RUST_LOCK, RUST_NOTICES, RUST_LICENSES, RUST_GAPS):
+    for path in (RUST_SBOM, RUST_METADATA, RUST_LOCK, RUST_NOTICES, RUST_LICENSES, RUST_GAPS, RUST_PROVENANCE_GAPS):
         if not path.is_file():
             raise ValueError(f"missing Rust/Cargo SBOM evidence: {path}")
     try:
@@ -144,6 +146,14 @@ def validate_rust_sbom() -> None:
 
     for package in package_metadata:
         component = by_spdx_id[expected_ids[package["id"]]]
+        source = package.get("source") or ""
+        expected_source = "Cargo source: " + (source or "local path dependency")
+        if not component.get("sourceInfo", "").startswith(expected_source):
+            raise ValueError(f"Rust SBOM source provenance mismatch: {package['name']} {package['version']}")
+        expected_purl = "pkg:cargo/" + package["name"] + "@" + package["version"]
+        if not any(ref.get("referenceType") == "purl" and ref.get("referenceLocator") == expected_purl
+                   for ref in component.get("externalRefs", [])):
+            raise ValueError(f"Rust SBOM purl missing: {package['name']} {package['version']}")
         if component.get("name") != package.get("name") or component.get("versionInfo") != package.get("version"):
             raise ValueError(f"Rust SBOM identity mismatch for {package.get('name')} {package.get('version')}")
         source = package.get("source") or ""
@@ -170,6 +180,39 @@ def validate_rust_sbom() -> None:
         if expected_checksum not in actual_checksums:
             raise ValueError(f"Rust SBOM checksum mismatch: {package['name']} {package['version']}")
 
+    external_keys = {
+        (p["name"], p["version"]) for p in package_metadata
+        if (p.get("source") or "").startswith(("registry+", "git+"))
+    }
+    with RUST_LICENSES.open(newline="", encoding="utf-8") as stream:
+        inventory_rows = list(csv.DictReader(stream))
+    inventory_keys = {(row["name"], row["version"]) for row in inventory_rows}
+    if inventory_keys != external_keys:
+        raise ValueError("Rust license inventory does not cover every external Cargo package")
+    inventory_by_key = {(row["name"], row["version"]): row for row in inventory_rows}
+    notices_text = RUST_NOTICES.read_text(encoding="utf-8")
+    gaps_text = RUST_GAPS.read_text(encoding="utf-8")
+    provenance_gaps = [
+        line for line in RUST_PROVENANCE_GAPS.read_text(encoding="utf-8").splitlines()
+        if line.startswith("- ")
+    ]
+    if provenance_gaps:
+        raise ValueError("Rust SBOM has unresolved Cargo provenance blockers")
+    for package in package_metadata:
+        source = package.get("source") or ""
+        if not source.startswith(("registry+", "git+")):
+            continue
+        row = inventory_by_key[(package["name"], package["version"])]
+        if row.get("source") != source:
+            raise ValueError(f"Rust license inventory source mismatch: {package['name']} {package['version']}")
+        notice_files = [name for name in row.get("notice_files", "").split(";") if name]
+        if notice_files:
+            for name in notice_files:
+                if not (RUST_NOTICE_DIR / name).is_file() or name not in notices_text:
+                    raise ValueError(f"Rust third-party notice file missing from evidence: {name}")
+        elif f"- {row['name']} {row['version']}:" not in gaps_text:
+            raise ValueError(f"Rust package without notice text is absent from gap report: {row['name']} {row['version']}")
+
     relationships = bom.get("relationships") or []
     relation_set = {
         (item.get("spdxElementId"), item.get("relationshipType"), item.get("relatedSpdxElement"))
@@ -195,7 +238,7 @@ def validate_rust_sbom() -> None:
     original_lock = Path("tools/yara-x-android-poc/Cargo.lock").read_bytes()
     if hashlib.sha256(lock_copy).digest() != hashlib.sha256(original_lock).digest():
         raise ValueError("preserved Cargo.lock differs from the source lockfile")
-    notice_gap_count = sum(1 for line in RUST_GAPS.read_text(encoding="utf-8").splitlines() if line.startswith("- "))
+    notice_gap_count = sum(1 for line in gaps_text.splitlines() if line.startswith("- "))
     print(
         f"PASS {RUST_SBOM}: {len(components)} packages; "
         f"{sum(1 for r in relationships if r.get('relationshipType') == 'DEPENDS_ON')} dependency edges; "
