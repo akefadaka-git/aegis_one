@@ -11,7 +11,8 @@ class SignedRuleCatalogParserTest {
         author: String = "Example Author",
         source: String = "https://example.org/rules/alpha",
         license: String = "MIT",
-    ) = "$id\t$author\t$source\t$license\t1.0.0\t${"a".repeat(64)}"
+        version: String = "1.0.0",
+    ) = "$id\t$author\t$source\t$license\t$version\t${"a".repeat(64)}"
 
     private fun catalog(vararg records: String) =
         (listOf(SignedRuleCatalogParser.HEADER) + records).joinToString("\n", postfix = "\n")
@@ -69,4 +70,40 @@ class SignedRuleCatalogParserTest {
         val extra = SignedRuleCatalogParser.HEADER + "\n" + record() + "\textra\n"
         assertEquals("provenance-fields-invalid", (SignedRuleCatalogParser.parse(extra.toByteArray()) as SignedRuleCatalogParser.Result.Invalid).reason)
     }
+    @Test fun rejectsUnknownAndDeprecatedSpdxLicenseIds() {
+        listOf("NotARealLicense-1.0", "GPL-2.0+", "LicenseRef-Local", "NONE").forEach { license ->
+            val result = SignedRuleCatalogParser.parse(catalog(record(license = license)))
+            assertEquals("provenance-license-invalid", (result as SignedRuleCatalogParser.Result.Invalid).reason)
+        }
+    }
+
+    @Test fun acceptsActiveSpdxLicenseIdsFromPinnedList() {
+        assertEquals(708, SpdxLicenseIds.activeIds.size)
+        listOf("MIT", "Apache-2.0", "BSD-3-Clause").forEach { license ->
+            val result = SignedRuleCatalogParser.parse(catalog(record(license = license)))
+            assertTrue(result is SignedRuleCatalogParser.Result.Valid)
+        }
+    }
+
+    @Test fun rejectsNonCanonicalRuleVersions() {
+        listOf("01.0.0", "1.00.0", "1.0.00", "1.0", "1.0.0.0").forEach { version ->
+            val result = SignedRuleCatalogParser.parse(catalog(record(version = version)))
+            assertEquals("provenance-version-invalid", (result as SignedRuleCatalogParser.Result.Invalid).reason)
+        }
+    }
+
+    @Test fun accepts128ByteRuleIdAndRejects129ByteRuleId() {
+        val validId = "r" + "a".repeat(127)
+        assertTrue(SignedRuleCatalogParser.parse(catalog(record(id = validId))) is SignedRuleCatalogParser.Result.Valid)
+        val invalidId = "r" + "a".repeat(128)
+        val result = SignedRuleCatalogParser.parse(catalog(record(id = invalidId)))
+        assertEquals("provenance-rule-id-invalid", (result as SignedRuleCatalogParser.Result.Invalid).reason)
+    }
+
+    @Test fun rejectsCatalogLineLongerThan2048Bytes() {
+        val oversizedSource = "https://example.org/" + "a".repeat(2100)
+        val result = SignedRuleCatalogParser.parse(catalog(record(source = oversizedSource)))
+        assertEquals("catalog-line-too-long", (result as SignedRuleCatalogParser.Result.Invalid).reason)
+    }
+
 }

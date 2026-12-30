@@ -74,8 +74,7 @@ object SignedRuleCatalogParser {
                 (uri.port != -1 && uri.port !in 1..65_535) || source.length > 512) {
                 return Result.Invalid("provenance-source-invalid")
             }
-            if (!license.matches(spdxPattern) || license.equals("NOASSERTION", true) ||
-                license.equals("NONE", true) || license.startsWith("LicenseRef-", true)) {
+            if (!license.matches(spdxPattern) || !SpdxLicenseIds.activeIds.contains(license)) {
                 return Result.Invalid("provenance-license-invalid")
             }
             if (!version.matches(versionPattern)) return Result.Invalid("provenance-version-invalid")
