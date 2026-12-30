@@ -56,10 +56,8 @@ jobs:
         with:
           toolchain: 1.95.0
           targets: aarch64-linux-android
-      - name: Install pinned Android NDK and CMake
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4 pinned
-        with:
-          packages: 'platform-tools build-tools;36.0.0 platforms;android-36 ndk;27.2.12479018 cmake;3.22.1'
+      - name: Install checksum-verified Android SDK, NDK and CMake
+        run: bash .github/scripts/install-android-sdk.sh "platform-tools" "build-tools;36.0.0" "platforms;android-36" "ndk;27.2.12479018" "cmake;3.22.1"
       - name: Install checksum-verified Gitleaks 8.30.1
         run: |
           set -euo pipefail
@@ -208,6 +206,7 @@ jobs:
             gradle/verification-metadata.xml
             **/gradle.lockfile
             artifacts/gradle-provenance/**
+            artifacts/android-sdk/**
             ${{ runner.temp }}/aegis-apk-sha256.txt
             **/build/test-results/**/*.xml
             **/build/reports/tests/**
@@ -273,10 +272,8 @@ jobs:
           PY
           echo "Verified APK pair against exact source SHA $GITHUB_SHA"
           sha256sum "$apk" "$test_apk" | tee artifacts/apks/apk-sha256.txt
-      - name: Install Android SDK command-line tools and API 35 platform
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
-        with:
-          packages: 'platform-tools platforms;android-35'
+      - name: Install checksum-verified Android SDK and API 35 ARM64 AOSP image
+        run: bash .github/scripts/install-android-sdk.sh "platform-tools" "platforms;android-35" "system-images;android-35;default;arm64-v8a"
       - name: Install native ARM64 adb and emulator runtime dependency
         run: |
           set -euo pipefail
@@ -309,9 +306,6 @@ jobs:
           emulator_lib_path="$(find "$ANDROID_HOME/emulator" -type f \( -name '*.so' -o -name '*.so.*' \) -printf '%h\n' | sort -u | paste -sd: -)"
           test -n "$emulator_lib_path"
           echo "ANDROID_EMULATOR_LIB_PATH=$emulator_lib_path" >> "$GITHUB_ENV"
-      - name: Install API 35 ARM64 AOSP system image
-        run: |
-          sdkmanager "system-images;android-35;default;arm64-v8a"
       - name: Verify ARM64 host and emulator executables
         run: |
           set -euo pipefail
@@ -468,5 +462,6 @@ jobs:
             artifacts/apks/**
             artifacts/rust-sbom/**
             artifacts/gradle-provenance-evidence/**
+            artifacts/android-sdk/**
             ${{ runner.temp }}/gradle-ci-retry/**
           if-no-files-found: warn

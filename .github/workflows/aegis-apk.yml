@@ -25,7 +25,7 @@ jobs:
   build-apk:
     name: Build and publish installable debug APK artifact
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout exact source
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -41,10 +41,8 @@ jobs:
         with:
           toolchain: 1.95.0
           targets: aarch64-linux-android
-      - name: Install pinned Android NDK and CMake
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4 pinned
-        with:
-          packages: 'platform-tools build-tools;36.0.0 platforms;android-36 ndk;27.2.12479018 cmake;3.22.1'
+      - name: Install checksum-verified Android SDK, NDK and CMake
+        run: bash .github/scripts/install-android-sdk.sh "platform-tools" "build-tools;36.0.0" "platforms;android-36" "ndk;27.2.12479018" "cmake;3.22.1"
 
       - name: Set up Gradle cache
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
@@ -159,6 +157,7 @@ jobs:
             gradle/verification-metadata.xml
             **/gradle.lockfile
             artifacts/gradle-provenance/**
+            artifacts/android-sdk/**
             gitleaks.sarif
           if-no-files-found: warn
           retention-days: 30
@@ -175,5 +174,6 @@ jobs:
             gradle/verification-metadata.xml
             **/gradle.lockfile
             artifacts/gradle-provenance/**
+            artifacts/android-sdk/**
           if-no-files-found: error
           retention-days: 30

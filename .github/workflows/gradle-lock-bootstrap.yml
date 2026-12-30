@@ -7,6 +7,7 @@ on:
     paths:
       - .github/workflows/gradle-lock-bootstrap.yml
       - .github/scripts/validate_gradle_provenance.py
+      - .github/scripts/install-android-sdk.sh
       - build.gradle.kts
       - gradle.properties
       - gradle/wrapper/gradle-wrapper.properties
@@ -43,10 +44,8 @@ jobs:
       - name: Configure Gradle and validate the wrapper JAR
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
 
-      - name: Install pinned Android SDK, NDK and CMake
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
-        with:
-          packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018 cmake;3.22.1"
+      - name: Install checksum-verified Android SDK, NDK and CMake
+        run: bash .github/scripts/install-android-sdk.sh "platform-tools" "build-tools;36.0.0" "platforms;android-36" "ndk;27.2.12479018" "cmake;3.22.1"
 
       - name: Install pinned Rust toolchain and Android target
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
@@ -98,6 +97,7 @@ jobs:
             gradle/verification-metadata.xml
             **/gradle.lockfile
             artifacts/gradle-provenance/**
+            artifacts/android-sdk/**
             ${{ runner.temp }}/gradle-lock-bootstrap/**
             ${{ runner.temp }}/gradle-strict/**
           if-no-files-found: warn
