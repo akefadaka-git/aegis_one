@@ -53,16 +53,17 @@ probe_framework() {
 }
 
 framework_ready() {
-  local stamp boot package_service activity_service settings_service package_path settings_value
+  local stamp boot system_server_state package_service activity_service settings_service package_path settings_value
   stamp="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   boot="$(bounded_adb 6 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+  system_server_state="$(bounded_adb 6 shell getprop init.svc.system_server 2>/dev/null | tr -d '\r' || true)"
   package_service="$(bounded_adb 6 shell service check package 2>&1 | tr -d '\r' || true)"
   activity_service="$(bounded_adb 6 shell service check activity 2>&1 | tr -d '\r' || true)"
   settings_service="$(bounded_adb 6 shell service check settings 2>&1 | tr -d '\r' || true)"
   package_path="$(bounded_adb 10 shell pm path android 2>&1 | tr -d '\r' || true)"
   settings_value="$(bounded_adb 10 shell settings get global airplane_mode_on 2>&1 | tr -d '\r' || true)"
   {
-    printf 'time=%s boot_completed=%s\n' "$stamp" "${boot:-<no response>}"
+    printf 'time=%s boot_completed=%s system_server=%s\n' "$stamp" "${boot:-<no response>}" "${system_server_state:-<no response>}"
     printf 'service_package=%s\n' "${package_service:-<no response>}"
     printf 'service_activity=%s\n' "${activity_service:-<no response>}"
     printf 'service_settings=%s\n' "${settings_service:-<no response>}"
@@ -71,6 +72,7 @@ framework_ready() {
   } >> "$evidence_dir/framework-readiness-checks.txt"
 
   [ "$boot" = "1" ] || return 1
+  [ "$system_server_state" = "running" ] || return 1
   printf '%s\n' "$package_service" | grep -Fq "Service package: found" || return 1
   printf '%s\n' "$activity_service" | grep -Fq "Service activity: found" || return 1
   printf '%s\n' "$settings_service" | grep -Fq "Service settings: found" || return 1
@@ -100,6 +102,32 @@ done
 if [ "$ready" != true ]; then
   echo "Android framework services did not become fully responsive before timeout." >&2
   capture_diagnostics "readiness-timeout"
+  exit 1
+fi
+
+echo "Requiring six consecutive healthy framework probes before APK installation."
+stable_passes=0
+for attempt in $(seq 1 18); do
+  if framework_ready; then
+    stable_passes=$((stable_passes + 1))
+    echo "framework_stability_probe=$attempt consecutive_passes=$stable_passes/6" | tee -a "$evidence_dir/framework-readiness-checks.txt"
+    if [ "$stable_passes" -ge 6 ]; then
+      echo "android_framework_stable=true" | tee -a "$evidence_dir/framework-readiness.txt"
+      break
+    fi
+  else
+    stable_passes=0
+    echo "Framework stability probe failed at attempt $attempt; resetting the stability window." >&2
+    if (( attempt % 3 == 0 )); then
+      probe_framework "stability-$attempt"
+      capture_diagnostics "stability-$attempt"
+    fi
+  fi
+  sleep 10
+done
+if [ "$stable_passes" -lt 6 ]; then
+  echo "Android framework did not remain stable for six consecutive probes." >&2
+  capture_diagnostics "stability-timeout"
   exit 1
 fi
 
