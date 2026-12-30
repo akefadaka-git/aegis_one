@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import argparse
 import hashlib
 import json
 import os
@@ -24,7 +25,7 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def validate() -> dict:
+def validate(require_strict: bool = False) -> dict:
     wrapper_props = Path("gradle/wrapper/gradle-wrapper.properties")
     wrapper_jar = Path("gradle/wrapper/gradle-wrapper.jar")
     build_script = Path("build.gradle.kts")
@@ -54,7 +55,7 @@ def validate() -> dict:
     if "dependencyLocking" not in build_text or "lockAllConfigurations()" not in build_text:
         fail("all-project dependency locking is not enabled")
     gradle_properties = gradle_props.read_text(encoding="utf-8").splitlines()
-    if "org.gradle.dependency.verification=strict" not in gradle_properties:
+    if require_strict and "org.gradle.dependency.verification=strict" not in gradle_properties:
         fail("Gradle dependency verification is not explicitly set to strict")
 
     settings_text = settings.read_text(encoding="utf-8")
@@ -171,4 +172,7 @@ def validate() -> dict:
 
 
 if __name__ == "__main__":
-    validate()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--require-strict", action="store_true")
+    arguments = parser.parse_args()
+    validate(require_strict=arguments.require_strict)

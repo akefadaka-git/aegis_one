@@ -66,15 +66,22 @@ jobs:
           mkdir -p "$RUNNER_TEMP/gradle-strict"
           GRADLE_CI_LOG_DIR="$RUNNER_TEMP/gradle-strict" bash .github/scripts/gradle-ci-retry.sh --dependency-verification=strict clean test lint assembleDebug assembleDebugAndroidTest cyclonedxBom :core/vault:compileDebugKotlinAndroid :core:vault:testDebugUnitTest
 
+      - name: Enable strict dependency verification for subsequent builds
+        run: |
+          set -euo pipefail
+          if ! grep -qx 'org.gradle.dependency.verification=strict' gradle.properties; then
+            printf '%s\n' 'org.gradle.dependency.verification=strict' >> gradle.properties
+          fi
+
       - name: Validate generated Gradle provenance
-        run: python3 .github/scripts/validate_gradle_provenance.py
+        run: python3 .github/scripts/validate_gradle_provenance.py --require-strict
 
       - name: Commit generated dependency locks and verification metadata to this isolated branch
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A -- gradle/verification-metadata.xml ':(glob)**/gradle.lockfile'
+          git add -A -- gradle/verification-metadata.xml gradle.properties ':(glob)**/gradle.lockfile'
           if git diff --cached --quiet; then
             echo "No dependency lock or verification metadata changes were generated." >&2
             exit 1
