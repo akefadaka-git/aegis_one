@@ -161,7 +161,19 @@ jobs:
           name: aegis-rust-sbom-${{ github.sha }}
           path: artifacts/rust-sbom/**
           if-no-files-found: warn
+      - name: Preserve Gradle dependency provenance
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aegis-gradle-provenance-${{ github.sha }}
+          path: |
+            gradle/verification-metadata.xml
+            **/gradle.lockfile
+            artifacts/gradle-provenance/**
+          if-no-files-found: warn
       - name: Validate SBOM coverage and dependency references
+      - name: Validate Gradle dependency locking and artifact verification
+        run: python3 .github/scripts/validate_gradle_provenance.py
         run: python3 .github/scripts/validate_sbom.py
       - name: Preserve build and test evidence
         if: always()
@@ -193,6 +205,9 @@ jobs:
             artifacts/rust-sbom/**
             tools/yara-x-android-poc/Cargo.toml
             tools/yara-x-android-poc/Cargo.lock
+            gradle/verification-metadata.xml
+            **/gradle.lockfile
+            artifacts/gradle-provenance/**
             ${{ runner.temp }}/aegis-apk-sha256.txt
             **/build/test-results/**/*.xml
             **/build/reports/tests/**
@@ -225,6 +240,11 @@ jobs:
         with:
           name: aegis-rust-sbom-${{ github.sha }}
           path: artifacts/rust-sbom
+      - name: Download Gradle dependency provenance for exact source
+        uses: actions/download-artifact@v4
+        with:
+          name: aegis-gradle-provenance-${{ github.sha }}
+          path: artifacts/gradle-provenance-evidence
       - name: Verify artifact provenance and APK checksums
         run: |
           set -euo pipefail
@@ -447,5 +467,6 @@ jobs:
             artifacts/android-instrumentation/**
             artifacts/apks/**
             artifacts/rust-sbom/**
+            artifacts/gradle-provenance-evidence/**
             ${{ runner.temp }}/gradle-ci-retry/**
           if-no-files-found: warn

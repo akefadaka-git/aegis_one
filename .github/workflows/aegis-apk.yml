@@ -137,6 +137,8 @@ jobs:
           EOF
 
       - name: Validate Gradle and Cargo SBOM coverage and dependency references
+      - name: Validate Gradle dependency locking and artifact verification
+        run: python3 .github/scripts/validate_gradle_provenance.py
         run: python3 .github/scripts/validate_sbom.py
 
       - name: Preserve build and test diagnostics
@@ -154,6 +156,9 @@ jobs:
             artifacts/rust-sbom/**
             tools/yara-x-android-poc/Cargo.toml
             tools/yara-x-android-poc/Cargo.lock
+            gradle/verification-metadata.xml
+            **/gradle.lockfile
+            artifacts/gradle-provenance/**
             gitleaks.sarif
           if-no-files-found: warn
           retention-days: 30
@@ -167,5 +172,8 @@ jobs:
             app/build/outputs/apk/debug/app-debug.apk.sha256
             app/build/outputs/apk/debug/aegis-yara-apk-manifest.json
             artifacts/rust-sbom/**
+            gradle/verification-metadata.xml
+            **/gradle.lockfile
+            artifacts/gradle-provenance/**
           if-no-files-found: error
           retention-days: 30

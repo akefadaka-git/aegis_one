@@ -1,0 +1,97 @@
+name: AEGIS Gradle dependency provenance bootstrap
+
+on:
+  push:
+    branches:
+      - ci/aegis-gradle-lock-bootstrap
+    paths:
+      - .github/workflows/gradle-lock-bootstrap.yml
+      - .github/scripts/validate_gradle_provenance.py
+      - build.gradle.kts
+      - gradle.properties
+      - gradle/wrapper/gradle-wrapper.properties
+      - settings.gradle.kts
+
+permissions:
+  contents: write
+
+concurrency:
+  group: aegis-gradle-lock-bootstrap-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    name: Generate and validate Gradle locks and SHA-256 metadata
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out exact source
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Verify exact source SHA
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Configure Gradle and validate the wrapper JAR
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install pinned Android SDK, NDK and CMake
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018 cmake;3.22.1"
+
+      - name: Install pinned Rust toolchain and Android target
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: "1.95.0"
+          targets: "aarch64-linux-android"
+
+      - name: Generate lockfiles and SHA-256 dependency verification metadata
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/gradle-lock-bootstrap"
+          GRADLE_CI_LOG_DIR="$RUNNER_TEMP/gradle-lock-bootstrap" bash .github/scripts/gradle-ci-retry.sh --write-locks --write-verification-metadata sha256 dependencies :app:dependencies :core:vault:dependencies :core:security-state:dependencies :core:policy:dependencies :core:offline-policy:dependencies :core:audit:dependencies :platform:android-capabilities:dependencies clean test lint assembleDebug assembleDebugAndroidTest cyclonedxBom :core/vault:compileDebugKotlinAndroid :core:vault:testDebugUnitTest
+
+      - name: Re-run build with strict dependency verification
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/gradle-strict"
+          GRADLE_CI_LOG_DIR="$RUNNER_TEMP/gradle-strict" bash .github/scripts/gradle-ci-retry.sh --dependency-verification=strict clean test lint assembleDebug assembleDebugAndroidTest cyclonedxBom :core/vault:compileDebugKotlinAndroid :core:vault:testDebugUnitTest
+
+      - name: Validate generated Gradle provenance
+        run: python3 .github/scripts/validate_gradle_provenance.py
+
+      - name: Commit generated dependency locks and verification metadata to this isolated branch
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- gradle/verification-metadata.xml ':(glob)**/gradle.lockfile'
+          if git diff --cached --quiet; then
+            echo "No dependency lock or verification metadata changes were generated." >&2
+            exit 1
+          fi
+          git commit -m "security(gradle): lock dependencies and verify artifact checksums [skip ci]"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+
+      - name: Preserve Gradle provenance bootstrap evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aegis-gradle-provenance-bootstrap-${{ github.sha }}
+          path: |
+            gradle/verification-metadata.xml
+            **/gradle.lockfile
+            artifacts/gradle-provenance/**
+            ${{ runner.temp }}/gradle-lock-bootstrap/**
+            ${{ runner.temp }}/gradle-strict/**
+          if-no-files-found: warn
+          retention-days: 30

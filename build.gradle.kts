@@ -9,6 +9,9 @@ plugins {
 allprojects {
  group="org.akefadaka.aegis"
  version="0.1.0"
+ dependencyLocking {
+  lockAllConfigurations()
+ }
  tasks.named<org.cyclonedx.gradle.CyclonedxDirectTask>("cyclonedxDirectBom") {
   failOnUnresolvedDependencies = true
   if (project.path == ":core" || project.path == ":platform") enabled = false
