@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Validate complete project-level and aggregate CycloneDX dependency evidence."""
 import json
+import csv
+import hashlib
+import re
+import tomllib
 import sys
 from collections import deque
 from pathlib import Path
@@ -101,6 +105,106 @@ def validate_direct(name: str, path: Path, bom: dict):
     return root_ref, component_refs, graph
 
 
+RUST_SBOM = Path("artifacts/rust-sbom/bom.spdx.json")
+RUST_METADATA = Path("artifacts/rust-sbom/cargo-metadata.json")
+RUST_LOCK = Path("artifacts/rust-sbom/Cargo.lock")
+RUST_NOTICES = Path("artifacts/rust-sbom/THIRD_PARTY_NOTICES.md")
+RUST_LICENSES = Path("artifacts/rust-sbom/licenses.csv")
+RUST_GAPS = Path("artifacts/rust-sbom/LICENSE_EVIDENCE_GAPS.md")
+
+
+def rust_spdx_id(package_id: str) -> str:
+    return "SPDXRef-Package-" + hashlib.sha256(package_id.encode()).hexdigest()[:20]
+
+
+def validate_rust_sbom() -> None:
+    for path in (RUST_SBOM, RUST_METADATA, RUST_LOCK, RUST_NOTICES, RUST_LICENSES, RUST_GAPS):
+        if not path.is_file():
+            raise ValueError(f"missing Rust/Cargo SBOM evidence: {path}")
+    try:
+        bom = json.loads(RUST_SBOM.read_text(encoding="utf-8"))
+        metadata = json.loads(RUST_METADATA.read_text(encoding="utf-8"))
+        lock = tomllib.loads(RUST_LOCK.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, tomllib.TOMLDecodeError) as exc:
+        raise ValueError(f"unreadable Rust/Cargo SBOM evidence: {exc}") from exc
+
+    if bom.get("spdxVersion") != "SPDX-2.3" or bom.get("dataLicense") != "CC0-1.0":
+        raise ValueError("Rust SBOM must be SPDX 2.3 with CC0-1.0 document data license")
+    resolve = metadata.get("resolve") or {}
+    root_id = resolve.get("root")
+    package_metadata = metadata.get("packages") or []
+    if not root_id or not any(p.get("id") == root_id for p in package_metadata):
+        raise ValueError("Cargo metadata has no workspace root package")
+
+    components = bom.get("packages") or []
+    by_spdx_id = {p.get("SPDXID"): p for p in components if p.get("SPDXID")}
+    expected_ids = {p["id"]: rust_spdx_id(p["id"]) for p in package_metadata}
+    if len(by_spdx_id) != len(components) or set(by_spdx_id) != set(expected_ids.values()):
+        raise ValueError("Rust SBOM package set does not exactly cover resolved Cargo metadata")
+
+    for package in package_metadata:
+        component = by_spdx_id[expected_ids[package["id"]]]
+        if component.get("name") != package.get("name") or component.get("versionInfo") != package.get("version"):
+            raise ValueError(f"Rust SBOM identity mismatch for {package.get('name')} {package.get('version')}")
+        source = package.get("source") or ""
+        if source.startswith(("registry+", "git+")) and component.get("licenseDeclared") == "NOASSERTION" and not package.get("license_file"):
+            raise ValueError(f"external Cargo package lacks declared license evidence: {package['name']} {package['version']}")
+        if source.startswith("git+") and not re.search(r"#[0-9a-f]{40}$", source):
+            raise ValueError(f"Cargo git dependency is not commit-pinned: {package['name']} {package['version']}")
+
+    lock_packages = lock.get("package", [])
+    lock_by_key = {(p["name"], p["version"], p.get("source") or ""): p for p in lock_packages}
+    for package in package_metadata:
+        source = package.get("source") or ""
+        if not source.startswith("registry+"):
+            continue
+        locked = lock_by_key.get((package["name"], package["version"], source))
+        if not locked or not locked.get("checksum"):
+            raise ValueError(f"registry package missing Cargo.lock checksum: {package['name']} {package['version']}")
+        component = by_spdx_id[expected_ids[package["id"]]]
+        expected_checksum = locked["checksum"]
+        actual_checksums = {
+            item.get("checksumValue") for item in component.get("checksums", [])
+            if item.get("algorithm") == "SHA256"
+        }
+        if expected_checksum not in actual_checksums:
+            raise ValueError(f"Rust SBOM checksum mismatch: {package['name']} {package['version']}")
+
+    relationships = bom.get("relationships") or []
+    relation_set = {
+        (item.get("spdxElementId"), item.get("relationshipType"), item.get("relatedSpdxElement"))
+        for item in relationships
+    }
+    known_ids = set(by_spdx_id) | {"SPDXRef-DOCUMENT"}
+    for item in relationships:
+        if item.get("spdxElementId") not in known_ids or item.get("relatedSpdxElement") not in known_ids:
+            raise ValueError("Rust SBOM contains an unresolved SPDX relationship")
+    for component_id in by_spdx_id:
+        if ("SPDXRef-DOCUMENT", "DESCRIBES", component_id) not in relation_set:
+            raise ValueError(f"Rust SBOM document does not describe {component_id}")
+    for node in resolve.get("nodes", []):
+        source_id = expected_ids.get(node.get("id"))
+        if not source_id:
+            raise ValueError("Cargo resolve graph references an unknown source package")
+        for dependency in node.get("deps", []):
+            target_id = expected_ids.get(dependency.get("pkg"))
+            if not target_id or (source_id, "DEPENDS_ON", target_id) not in relation_set:
+                raise ValueError("Rust SBOM is missing a Cargo dependency edge")
+
+    lock_copy = RUST_LOCK.read_bytes()
+    original_lock = Path("tools/yara-x-android-poc/Cargo.lock").read_bytes()
+    if hashlib.sha256(lock_copy).digest() != hashlib.sha256(original_lock).digest():
+        raise ValueError("preserved Cargo.lock differs from the source lockfile")
+    notice_gap_count = sum(1 for line in RUST_GAPS.read_text(encoding="utf-8").splitlines() if line.startswith("- "))
+    print(
+        f"PASS {RUST_SBOM}: {len(components)} packages; "
+        f"{sum(1 for r in relationships if r.get('relationshipType') == 'DEPENDS_ON')} dependency edges; "
+        f"registry checksums matched; {notice_gap_count} notice-text gaps recorded"
+    )
+    if notice_gap_count:
+        print("WARNING: third-party notice-text gaps remain open; inspect LICENSE_EVIDENCE_GAPS.md")
+
+
 def main() -> int:
     try:
         direct_results = {}
@@ -135,8 +239,9 @@ def main() -> int:
         total_edges = sum(map(len, graph.values()))
         print(
             f"PASS {AGGREGATE}: {len(component_refs)} components; {total_edges} edges; "
-            f"6/6 project Direct SBOMs validated"
+            f"{len(direct_results)}/{len(DIRECT_BOMS)} project Direct SBOMs validated"
         )
+        validate_rust_sbom()
         return 0
     except ValueError as exc:
         print(f"SBOM VALIDATION FAILED: {exc}", file=sys.stderr)
