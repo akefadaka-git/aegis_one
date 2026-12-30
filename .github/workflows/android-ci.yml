@@ -42,15 +42,15 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: "17"
       - name: Configure Gradle dependency cache
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
       - name: Install pinned Rust toolchain for YARA-X Android
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # pinned commit
         with:
@@ -146,7 +146,7 @@ jobs:
           EOF
           sha256sum "$apk" "$test_apk" "$rust_lib" "$jni_lib" | tee "$RUNNER_TEMP/aegis-apk-sha256.txt"
       - name: Preserve APK pair for native ARM64 emulator job
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: aegis-arm64-instrumentation-apks-${{ github.sha }}
           path: |
@@ -156,14 +156,14 @@ jobs:
           if-no-files-found: error
       - name: Preserve Rust SBOM and third-party license evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: aegis-rust-sbom-${{ github.sha }}
           path: artifacts/rust-sbom/**
           if-no-files-found: warn
       - name: Preserve Gradle dependency provenance
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: aegis-gradle-provenance-${{ github.sha }}
           path: |
@@ -177,7 +177,7 @@ jobs:
         run: python3 .github/scripts/validate_gradle_provenance.py --require-strict
       - name: Preserve build and test evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: aegis-one-ci-build-evidence-${{ github.sha }}
           path: |
@@ -222,26 +222,26 @@ jobs:
     timeout-minutes: 120
     steps:
       - name: Check out exact source for pinned emulator setup
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.sha }}
           fetch-depth: 1
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: "17"
       - name: Download APKs built and verified on x86_64
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: aegis-arm64-instrumentation-apks-${{ github.sha }}
           path: artifacts/apks
       - name: Download Rust SBOM and license evidence for exact source
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: aegis-rust-sbom-${{ github.sha }}
           path: artifacts/rust-sbom
       - name: Download Gradle dependency provenance for exact source
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: aegis-gradle-provenance-${{ github.sha }}
           path: artifacts/gradle-provenance-evidence
@@ -460,7 +460,7 @@ jobs:
           fi
       - name: Preserve ARM64 guest and instrumentation evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: aegis-one-arm64-instrumentation-evidence-${{ github.sha }}
           path: |
